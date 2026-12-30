@@ -1,0 +1,432 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SideScreen</title><style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#0c0e16;color:#f2f4f8;font:17px/1.4 -apple-system,"Helvetica Neue",Roboto,sans-serif;user-select:none;color-scheme:dark}
+/* over other apps: nothing may be painted except the rounded shapes themselves */
+html.overlay,html.overlay body{background:transparent!important;color-scheme:normal;overflow:hidden;width:max-content;height:max-content}
+html.overlay.menuopen,html.overlay.menuopen body,html.overlay.full,html.overlay.full body,html.overlay.side,html.overlay.side body{width:100%;height:100%}
+::-webkit-scrollbar{display:none}
+button,input{font:inherit;color:inherit}button{border:0;cursor:pointer;background:none;padding:0}
+.ring{position:relative;padding:7px;border-radius:23px}
+/* the silver outline: its own ring; the shine slides on the graphics chip, so nothing is repainted */
+.edge{position:absolute;inset:0;border-radius:inherit;padding:2.5px;pointer-events:none;z-index:2;overflow:hidden;
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.edge::before{content:"";position:absolute;top:0;bottom:0;left:-265px;right:0;will-change:transform;animation:shine 7s linear infinite;
+ background:repeating-linear-gradient(115deg,#8a909b 0,#d5d9e0 40px,#fff 60px,#b4bac5 85px,#777d89 120px,#eef0f4 160px,#a2a8b3 200px,#8a909b 240px)}
+@keyframes shine{to{transform:translate3d(265px,0,0)}}
+.glossy{background:linear-gradient(#484b54,#272a31 49%,#16181d 51%,#24262d);border:1px solid #000;box-shadow:inset 0 1px 0 #ffffff38;text-shadow:0 -1px 0 #000}
+.glossy:active{filter:brightness(1.4)}
+svg.ic{width:26px;height:26px;fill:url(#ag);stroke:none;filter:drop-shadow(0 -1px 0 #000a);flex:none}
+
+#wrap{display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;touch-action:none}
+body:not(.wide) #tiles{flex-direction:column}#tiles{display:flex;gap:6px;align-items:flex-start}
+html:not(.overlay) #wrap{position:fixed;z-index:5}
+.tile{width:calc(var(--w) + 14px)}
+.card{width:var(--w);border-radius:16px;overflow:hidden;background:#0b0c11;isolation:isolate;transform:translateZ(0)}
+.screen{position:relative;width:100%;aspect-ratio:16/9;background:#000}
+.screen video{width:100%;height:100%;object-fit:contain;display:block}
+.wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;color:#a6acbd;font-size:12px;background:#000}
+.name{display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:12px;white-space:nowrap;height:28px}
+.name .who{overflow:hidden;text-overflow:ellipsis;flex:1}.name svg.ic{width:17px;height:17px}
+.tile.talk .name svg.first{filter:drop-shadow(0 0 4px #43d17a)}
+.arrow{width:60px;height:26px}.arrow svg.ic{filter:drop-shadow(0 1px 2px #000);margin:auto}
+.hint{border-radius:12px;padding:4px 14px;font-size:13px;display:flex;gap:14px;align-items:center}
+.hint button{display:flex;align-items:center;gap:4px;min-height:32px;font-weight:700}
+.pill{display:flex;align-items:center;gap:8px;border-radius:30px;padding:8px 16px;font-size:13px;white-space:nowrap}
+.net{display:none;height:18px;background:#e5352b;color:#fff;font-size:11px;font-weight:700;text-align:center;line-height:18px}.tile.weak .net{display:block}
+.tip{width:186px;border-radius:16px;padding:10px 12px;font-size:13px;text-align:center;background:#14161c;border:2px solid #c9ced9;display:flex;flex-direction:column;gap:8px}
+.tip div{display:flex;gap:6px}.tip button{flex:1;border-radius:10px;min-height:34px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:4px}.tip svg.ic{width:17px;height:17px}
+.float{position:absolute;bottom:34px;z-index:4;animation:rise 1.8s ease-out forwards;pointer-events:none}.float svg.ic{width:34px;height:34px}
+@keyframes rise{from{opacity:1;transform:translateY(0) scale(.6)}to{opacity:0;transform:translateY(-55px) scale(1.2)}}
+.dot{position:absolute;width:30px;height:30px;margin:-15px;border-radius:50%;border:3px solid #dfe3ea;background:#8b3dff66;pointer-events:none;animation:gone 1.6s forwards}@keyframes gone{to{opacity:0;transform:scale(1.6)}}
+
+/* full screen and side by side: tiles fill the window */
+.full #wrap,.side #wrap{position:fixed!important;left:0!important;top:0!important;width:100%;height:100%;background:#000;gap:0}
+html:not(.overlay).side #wrap{left:50%!important;width:50%}
+.full #tiles,.side #tiles{flex-direction:column;width:100%;height:100%;align-items:stretch}
+.full .tile,.side .tile{width:100%;flex:1;min-height:0;padding:0;display:flex}.full .tile>.edge,.side .tile>.edge{display:none}
+.full .tile:not(.focus){display:none}
+.full .card,.side .card{width:100%;display:flex;flex-direction:column;border-radius:0}.full .screen,.side .screen{flex:1;aspect-ratio:auto;min-height:0}
+.full .name{display:none}
+#exit{position:fixed;top:30px;right:12px;z-index:6;border-radius:12px;padding:6px 14px;display:flex;gap:6px;align-items:center}
+
+/* menu and sync screen */
+#shade{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center}
+.sheet{background:#14161c;border-radius:23px;width:min(330px,96vw);max-height:96vh;padding:7px}
+.sheet .in{border-radius:16px;overflow:auto;max-height:calc(96vh - 14px);padding:8px}
+.head{display:flex;justify-content:space-between;align-items:center;padding:0 4px 6px;font-size:15px;font-weight:700}
+.head button{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center}.head svg.ic{width:18px;height:18px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.grid button{height:62px;border-radius:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;line-height:1.1}
+.grid button.on{background:linear-gradient(#8fb8ff,#3f7ee8 49%,#2463d6 51%,#3b7cf0)}
+@media (orientation:landscape){.sheet{width:min(480px,96vw)}.grid{grid-template-columns:repeat(7,1fr)}}
+.sheet.lobby{width:246px;max-height:none;text-align:center}.sheet.lobby .in{max-height:none;overflow:visible}.lobby .in{border-radius:16px;background:#14161c;padding:10px}
+.lobby .big{font-size:46px;font-weight:700;line-height:1.1}.lobby ul{list-style:none;margin:6px 0;padding:0;font-size:13px;max-height:84px;overflow:auto;text-align:left}
+.lobby li{display:flex;justify-content:space-between;padding:2px 6px;gap:8px}.lobby li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lobby button{width:100%;border-radius:12px;min-height:38px;margin-top:6px;font-weight:700}.lobby button:disabled{opacity:.45}
+.code{font:700 22px/1.3 monospace;letter-spacing:4px}.dim{color:#a6acbd;font-size:12px}
+.number{font-size:110px;font-weight:200;line-height:1.3;animation:pop 1s ease-out}@keyframes pop{from{transform:scale(1.5);opacity:0}30%{opacity:1}}
+
+/* the start pages */
+#page{max-width:440px;margin:0 auto;padding:22px 18px}#page h1{margin:6px 0 2px;font-size:30px}#page p{color:#a6acbd;margin:4px 0 14px}
+#page button,#page input{width:100%;min-height:56px;margin-top:12px;border-radius:14px;padding:10px 16px;font-weight:700}
+#page input{background:#181b27;border:2px solid #3a4054;font-size:20px;font-weight:400;user-select:text}
+#page button.main{background:linear-gradient(#8fb8ff,#3f7ee8 49%,#2463d6 51%,#3b7cf0);border:1px solid #000;box-shadow:inset 0 1px 0 #fff6;font-size:20px}
+#page .code{font-size:42px;text-align:center;margin:14px 0;padding:14px 6px;border-radius:20px;background:#181b27;user-select:all}
+.alert{background:#4a3511;border-radius:14px;padding:12px 14px;margin-top:12px;font-size:15px}
+details{margin-top:18px;color:#a6acbd}
+canvas#mine{position:fixed;left:0;top:40px;z-index:0;width:2px;height:2px;opacity:.02;pointer-events:none}
+</style></head><body><div id="root"></div>
+<script>
+const A=window.Android,OVERLAY=!!(A&&A.isOverlay()),$=i=>document.getElementById(i);
+const canShare=!!(A||navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store={get:k=>{try{return localStorage.getItem(k)||""}catch(e){return""}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const MAX=4,me=[...crypto.getRandomValues(new Uint8Array(6))].map(x=>x.toString(16).padStart(2,"0")).join("");
+let cfg={name:store.get("name"),code:"",role:"host"},step="home",note="";
+let view="pip",menu=false,moving=false,size=+store.get("size")||0,slot=[0,0],focus="",started=false,counting=0,paused=false,micOff=true,tip=true,flash="";
+let writer=null,mic=null,shot=null,outVideo=null,outAudio=null,popped=null,dragged=false;
+const peers=new Map,live=()=>[...peers.values()].filter(p=>p.on);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- home: hands out passes for the Cloudflare relay and counts what gets used ---------- */
+const HOME="https://sidescreen-home.sidescreen-link.workers.dev",APP=A?"SideScreen (Android)":"SideScreen (Web)";
+const randomId=()=>[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,"0")).join("");
+/* stays the same when this device rejoins, so it replaces its old window instead of adding a second one */
+const DEVICE=A&&A.device?A.device():(()=>{try{let d=sessionStorage.getItem("dev");if(!d)sessionStorage.setItem("dev",d=randomId());return d}catch(e){return randomId()}})();
+const STUN=[{urls:["stun:stun.cloudflare.com:3478","stun:stun.l.google.com:19302"]}];
+let relay=[],passAt=0,blocked="",calling=false,owed=0;const viaRelay=new Set,dead=new Set;
+const who=()=>({app:APP,device:DEVICE,name:cfg.name});
+const askHome=async(path,body)=>(await fetch(HOME+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(6000),keepalive:true})).json();
+async function callHome(){try{const j=await askHome("/pass",who());blocked=j.blocked||"";passAt=Date.now();
+  relay=[].concat(j.iceServers||[]).map(x=>({...x,urls:[].concat(x.urls).filter(u=>!/:53(\?|$)/.test(u))})).filter(x=>x.urls.length)}
+ catch(e){blocked="offline";relay=[]}}
+const WHY={limit:"Relay used up this month. Direct connections only.",off:"The relay is switched off. Direct connections only.",offline:"Couldn't reach home. Direct connections only.",error:"The relay isn't answering. Direct connections only.",busy:"The relay is busy. Direct connections only."};
+const rtcConfig=p=>{const use=blocked?[]:relay;return{iceServers:[...STUN,...use],iceTransportPolicy:p.forced&&use.length?"relay":"all"}};
+/* tell home how much came through the relay; if it says stop, move those windows back to direct */
+async function report(){const bytes=Math.round(owed*1.05);if(!bytes)return;owed=0;
+ try{const j=await askHome("/use",{...who(),bytes});if(j.blocked&&!blocked){blocked=j.blocked;flash=WHY[blocked]||"";
+   for(const p of peers.values())if(p.path=="relay"){viaRelay.delete(p.dev);if(me<p.id)renegotiate(p);else send({t:"norelay",to:p.id})}render()}}
+ catch(e){owed+=bytes/1.05}}
+setInterval(report,15000);
+
+/* ---------- icons: silver, drawn here, classic shapes ---------- */
+const DEFS='<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff"/><stop offset=".48" stop-color="#d3d7de"/><stop offset=".52" stop-color="#9ca2ad"/><stop offset="1" stop-color="#e4e7ec"/></linearGradient></defs></svg>';
+const P={full:"M3 3h7v2.5H7.3L11 9.2 9.2 11 5.5 7.3V10H3zM21 3v7h-2.5V7.3L14.800 11 13 9.200 16.700 5.500H14V3zM3 21v-7h2.500v2.700L9.200 13 11 14.800 7.300 18.500H10V21zM21 21h-7v-2.500h2.700L13 14.800 14.800 13l3.700 3.700V14H21z",
+ side:"M3 4h18a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2.500v11h7v-11z",
+ move:"M12 1.500 15.500 6H13v5h5V8.500L22.500 12 18 15.500V13h-5v5h2.500L12 22.500 8.500 18H11v-5H6v2.500L1.500 12 6 8.500V11h5V6H8.500z",
+ size:"M3 13h8v8H3zM9 3h12v12h-7.500v-4.500H9zm2 2v3.500h4.500V13H19V5z",
+ mic:"M12 2a3.500 3.500 0 0 1 3.500 3.500v6a3.500 3.500 0 0 1-7 0v-6A3.500 3.500 0 0 1 12 2zM5 10.500h2v1a5 5 0 0 0 10 0v-1h2v1a7 7 0 0 1-6 6.900V20h3v2H8v-2h3v-1.600a7 7 0 0 1-6-6.900z",
+ sound:"M3 9h4l5.500-5v16L7 15H3zM15 8.500a5 5 0 0 1 0 7l-1.200-1.400a3 3 0 0 0 0-4.200zM17.500 5.500a9 9 0 0 1 0 13l-1.300-1.500a7 7 0 0 0 0-10z",
+ pause:"M6 4h4.500v16H6zM13.500 4H18v16h-4.500z",play:"M6 3.500 20 12 6 20.500z",hide:"M4 10.500h16a1.500 1.500 0 0 1 0 3H4a1.500 1.500 0 0 1 0-3z",
+ pop:"M3 5h9v2H5v12h12v-7h2v9H3zM14 3h7v7h-2V6.400l-7.300 7.300-1.400-1.400L17.600 5H14z",stop:"M6 5h12a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
+ x:"M5.500 3.400 12 9.900l6.500-6.500 2.100 2.100-6.500 6.500 6.500 6.500-2.100 2.100-6.500-6.500-6.500 6.500-2.100-2.100 6.500-6.500-6.500-6.500z",
+ up:"M12 5 22 19H2z",down:"M12 19 2 5h20z",phones:"M12 3a9 9 0 0 1 9 9v7a2 2 0 0 1-2 2h-3v-8h3v-1a7 7 0 0 0-14 0v1h3v8H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 9-9z",
+ like:"M2 10h4v11H2zM8 10l4-8c2 0 3 1.300 2.700 3.200L14 9h5.500c1.500 0 2.500 1.300 2.200 2.700l-1.700 7.500c-.300 1.100-1.200 1.800-2.300 1.800H8z",
+ heart:"M12 21C5 15.500 2 12.500 2 8.500 2 5.500 4.300 3.500 7 3.500c2 0 3.800 1.100 5 3 1.200-1.900 3-3 5-3 2.700 0 5 2 5 5 0 4-3 7-10 12.500z",
+ laugh:"M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zM8.500 7.500a1.500 1.800 0 1 0 0 3.600 1.500 1.800 0 0 0 0-3.600zm7 0a1.500 1.800 0 1 0 0 3.600 1.500 1.800 0 0 0 0-3.600zM6.500 13.500a5.500 5.500 0 0 0 11 0z",
+ fire:"M13 2c1 4 6 6 6 12a7 7 0 0 1-14 0c0-3 1.500-5 3-6.500 0 2 .800 3 2 3.500-.500-3.500.500-6.500 3-9z"};
+const ic=(n,cls="",slash)=>`<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${P[n]}"/>${slash?'<path d="M3 4.700 4.700 3 21 19.300 19.300 21z" style="fill:#ff6b61"/>':""}</svg>`;
+const REACTS=["like","heart","laugh","fire"];
+
+/* ---------- meeting up: small encrypted notes over three free services; video and voice go directly ---------- */
+const enc=new TextEncoder(),dec=new TextDecoder(),seen=new Set;let key=null,topic="",chans=[],beat=0,beats=0,ntfyLeft=40;
+const b64=u=>{let s="";for(const c of u)s+=String.fromCharCode(c);return btoa(s)},unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const squeeze=async(bytes,Stream)=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new Stream("deflate-raw"))).arrayBuffer());
+const bytes=(...parts)=>Uint8Array.from(parts.flatMap(p=>typeof p=="number"?[p]:[...p]));
+const str=s=>{const u=enc.encode(s);return bytes(u.length>>8,u.length&255,u)};
+const packet=(type,body)=>{let n=body.length;const len=[];do{let b=n%128;n=Math.floor(n/128);len.push(n?b|128:b)}while(n);return bytes(type,len,body)};
+function mqtt(url){const ch={up:false,closed:false};let ws,buf=new Uint8Array(0),ping;
+ const open=()=>{try{ws=new WebSocket(url,"mqtt")}catch(e){return}ws.binaryType="arraybuffer";buf=new Uint8Array(0);
+  ws.onopen=()=>ws.send(packet(0x10,bytes(str("MQTT"),4,2,0,60,str("ss-"+me))));
+  ws.onmessage=e=>{const add=new Uint8Array(e.data),all=new Uint8Array(buf.length+add.length);all.set(buf);all.set(add,buf.length);buf=all;
+   for(;;){let n=0,m=1,i=1,b;if(buf.length<2)return;do{if(i>=buf.length)return;b=buf[i++];n+=(b&127)*m;m*=128}while(b&128);if(buf.length<i+n)return;
+    const type=buf[0]>>4,body=buf.slice(i,i+n),head=buf[0];buf=buf.slice(i+n);
+    if(type==2)ws.send(packet(0x82,bytes(0,1,str(topic),0)));
+    else if(type==9){ch.up=true;render();hello()}
+    else if(type==3){const t=body[0]*256+body[1];receive(dec.decode(body.slice(2+t+((head&6)?2:0))))}}};
+  ws.onclose=()=>{ch.up=false;clearInterval(ping);if(!ch.closed)setTimeout(open,4000);render()};
+  clearInterval(ping);ping=setInterval(()=>ws.readyState==1&&ws.send(bytes(0xc0,0)),30000)};
+ ch.send=text=>{if(ch.up&&ws.readyState==1)ws.send(packet(0x30,bytes(str(topic),enc.encode(text))))};
+ ch.close=()=>{ch.closed=true;clearInterval(ping);ws&&ws.close()};open();return ch}
+function ntfy(){const ch={up:false,slow:true},es=new EventSource(`https://ntfy.sh/${topic}/sse`),parts={};
+ es.onopen=()=>{ch.up=true;render();hello()};es.onerror=()=>{ch.up=false;render()};
+ es.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.event&&m.event!="message")return;const[id,i,n,data]=String(m.message).split("|"),p=parts[id]||=[];p[+i]=data;if(p.filter(Boolean).length==+n){delete parts[id];receive(p.join(""))}}catch(x){}};
+ ch.send=async text=>{if(ntfyLeft<=0)return;const n=Math.ceil(text.length/3500),id=Math.random().toString(36).slice(2,8);
+  for(let i=0;i<n;i++){ntfyLeft--;await fetch(`https://ntfy.sh/${topic}?cache=no&firebase=no`,{method:"POST",body:`${id}|${i}|${n}|${text.slice(i*3500,(i+1)*3500)}`}).catch(()=>{})}};
+ ch.close=()=>es.close();return ch}
+async function openRoom(code){const base=await crypto.subtle.importKey("raw",enc.encode(code),"PBKDF2",false,["deriveBits"]);
+ const bits=new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:enc.encode("sidescreen-v2"),iterations:150000},base,384));
+ key=await crypto.subtle.importKey("raw",bits.slice(0,32),"AES-GCM",false,["encrypt","decrypt"]);
+ topic="sidescreen"+[...bits.slice(32)].map(x=>x.toString(16).padStart(2,"0")).join("");
+ chans=[mqtt("wss://broker.emqx.io:8084/mqtt"),mqtt("wss://broker.hivemq.com:8884/mqtt"),ntfy()];
+ /* say "here I am" often at first, then now and then, so late devices are found */
+ beat=setInterval(()=>{beats++;if(beats<12||beats%4==0)hello()},3000);
+ setTimeout(()=>{if(!chans.some(c=>c.up)){flash="Can't reach the meeting services. Check your internet, VPN or ad blocker.";render()}},12000)}
+async function send(obj){if(!key)return;const iv=crypto.getRandomValues(new Uint8Array(12)),body=await squeeze(enc.encode(JSON.stringify({...obj,from:me,dev:DEVICE,name:cfg.name,n:Math.random().toString(36).slice(2)})),CompressionStream);
+ const sealed=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,body)),all=new Uint8Array(12+sealed.length);all.set(iv);all.set(sealed,12);
+ const text=b64(all);for(const c of chans)if(!c.slow||obj.t!="hello"||beats%4==0)c.send(text)}
+let lastHello=0;function hello(){if(Date.now()-lastHello<1000)return;lastHello=Date.now();send({t:"hello",started,on:live().map(x=>x.id)})}
+async function receive(text){try{const raw=unb64(text),plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:raw.slice(0,12)},key,raw.slice(12));
+  const m=JSON.parse(dec.decode(await squeeze(new Uint8Array(plain),DecompressionStream)));
+  if(m.from==me||m.to&&m.to!=me||seen.has(m.n))return;seen.add(m.n);await onNote(m)}catch(e){console.log("note ignored",e.message)}}
+
+/* ---------- connections: every device links to every other ---------- */
+async function onNote(m){if(dead.has(m.from))return;let p=peers.get(m.from);
+ if(m.t=="bye"){if(p)drop(p);return}
+ if(m.t=="full"){flash="That code already has "+MAX+" devices.";render();return}
+ if(!p){if(m.t!="hello"&&m.t!="offer")return;
+  /* the same device coming back: forget its old self */
+  for(const o of[...peers.values()])if(m.dev&&o.dev==m.dev){dead.add(o.id);drop(o)}
+  if(peers.size>=MAX-1){send({t:"full",to:m.from});return}
+  p={id:m.from,dev:m.dev||m.from,name:"Friend",pc:null,dc:null,on:false,offerAt:0,helloAt:0,paused:false,none:false,muted:false,hd:false,fails:0,stream:new MediaStream()};peers.set(p.id,p)}
+ p.seen=Date.now();p.name=String(m.name||"Friend").slice(0,24);
+ if(m.t=="start"){begin3();return}
+ if(m.started)begin3();
+ if(m.t=="relay"){viaRelay.add(p.dev);if(me<p.id&&p.path!="relay")renegotiate(p);return}
+ if(m.t=="norelay"){blocked=blocked||"limit";if(me<p.id)renegotiate(p);return}
+ if(m.t=="hello"){if(p.on){/* they say they lost us, and keep saying it */
+    if(m.on&&!m.on.includes(me)&&Date.now()-p.onAt>8000){if(++p.missing>=2)retry(p)}else p.missing=0;return}
+  /* of any two devices, the one with the lower id makes the offer */
+  if(me<p.id){if(Date.now()-p.offerAt<12000)return;await offer(p)}
+  else if(Date.now()-p.helloAt>2500){p.helloAt=Date.now();send({t:"hello",to:p.id,started,on:live().map(x=>x.id)})}
+  render()}
+ else if(m.t=="offer"){await freshPass();const c=newPeer(p);await c.setRemoteDescription({type:"offer",sdp:m.sdp});for(const t of c.getTransceivers())t.direction="sendrecv";await attach(p);
+  await c.setLocalDescription(await c.createAnswer());await gathered(c);if(c==p.pc)send({t:"answer",to:p.id,sdp:c.localDescription.sdp,started})}
+ else if(m.t=="answer"&&p.pc&&p.pc.signalingState=="have-local-offer")await p.pc.setRemoteDescription({type:"answer",sdp:m.sdp})}
+async function offer(p){p.offerAt=Date.now();await freshPass();const c=newPeer(p);
+ c.addTransceiver("video",{direction:"sendrecv"});c.addTransceiver("audio",{direction:"sendrecv"});await attach(p);wire(p,c.createDataChannel("chat"));
+ await c.setLocalDescription(await c.createOffer());await gathered(c);if(c==p.pc)send({t:"offer",to:p.id,sdp:c.localDescription.sdp,started})}
+/* a pass lasts six hours; get a new one before it runs out */
+async function freshPass(){if(passAt&&Date.now()-passAt>5*3600e3&&!blocked)await callHome()}
+function newPeer(p){if(p.pc)p.pc.close();p.on=false;p.stream=new MediaStream();p.since=Date.now();p.pairs={};p.path="";p.badFor=0;p.missing=0;p.lost=p.got=0;p.heard=0;
+ p.forced=viaRelay.has(p.dev)&&me<p.id;
+ const c=p.pc=new RTCPeerConnection(rtcConfig(p));
+ c.ontrack=e=>{p.stream.addTrack(e.track);try{e.receiver.jitterBufferTarget=80;e.receiver.playoutDelayHint=.08}catch(x){}if(p.video){p.video.srcObject=p.stream;play(p.video)}if(e.track.kind=="audio")meter(p)};
+ c.ondatachannel=e=>wire(p,e.channel);
+ c.onconnectionstatechange=()=>{if(c!=p.pc)return;const s=c.connectionState;
+  if(s=="connected"){const was=p.on;p.on=true;p.fails=0;if(!was){p.onAt=Date.now();if(flash.startsWith("Lost "))flash=""}tune();render()}
+  else if(s=="failed")retry(p);
+  else if(s=="disconnected")setTimeout(()=>{if(c==p.pc&&c.connectionState!="connected")retry(p)},8000)};
+ return c}
+/* a lost connection is rebuilt, and the second time round it goes through the relay */
+function retry(p){if(!p.pc)return;p.pc.close();p.pc=null;p.on=false;p.hd=false;p.offerAt=0;p.fails++;p.seen=Date.now();
+ if(!blocked&&relay.length)viaRelay.add(p.dev);
+ flash=blocked?"Can't connect to "+p.name+". "+(WHY[blocked]||""):"Lost "+p.name+". Trying again\u2026";const shown=flash;setTimeout(()=>{if(flash==shown){flash="";render()}},6000);
+ beats=0;lastHello=0;hello();render()}
+/* move one window onto the relay (or off it): that one connection is made again, the others are left alone */
+async function renegotiate(p){p.forced=viaRelay.has(p.dev);try{await offer(p);render()}catch(e){console.log("switch failed",e.message)}}
+function goRelay(p){if(Date.now()-(p.wanted||0)<25000)return;p.wanted=Date.now();viaRelay.add(p.dev);if(me<p.id)renegotiate(p);else send({t:"relay",to:p.id})}
+function drop(p){if(p.pc)p.pc.close();clearInterval(p.meter);p.el&&p.el.remove();peers.delete(p.id);if(focus==p.id){focus="";if(view=="full")view="pip"}wantSize();tune();beats=0;render()}
+const gathered=c=>new Promise(ok=>{const from=Date.now(),look=()=>{const done=c.iceGatheringState=="complete"&&/a=candidate/.test(c.localDescription&&c.localDescription.sdp);if(done||c.signalingState=="closed"||Date.now()-from>4000)return ok();setTimeout(look,100)};setTimeout(look,150)});
+async function attach(p){for(const t of p.pc.getTransceivers()){const kind=t.receiver.track.kind,track=kind=="video"?outVideo:outAudio;
+  if(kind=="video"&&window.RTCRtpSender&&RTCRtpSender.getCapabilities&&t.setCodecPreferences&&OVERLAY){try{const all=RTCRtpSender.getCapabilities("video").codecs;t.setCodecPreferences([...all.filter(c=>/h264/i.test(c.mimeType)),...all.filter(c=>!/h264/i.test(c.mimeType))])}catch(e){}}
+  if(track)await t.sender.replaceTrack(kind=="video"&&paused?null:track)}}
+/* 30 frames a second: 480p in the small windows, 720p only for someone watching you full screen */
+let srcLong=0,capLong=854;
+function tune(){const src=OVERLAY?srcLong||capLong:(()=>{const g=outVideo&&outVideo.getSettings?outVideo.getSettings():{};return Math.max(g.width||0,g.height||0)||1280})();
+ for(const p of peers.values()){if(!p.on||!p.pc)continue;for(const t of p.pc.getTransceivers()){if(t.receiver.track.kind!="video")continue;
+   try{const q=t.sender.getParameters();if(!q.encodings||!q.encodings.length)continue;Object.assign(q.encodings[0],{maxBitrate:p.hd?2500000:1200000,maxFramerate:30,scaleResolutionDownBy:Math.max(1,src/(p.hd?1280:854))*ease});q.degradationPreference="maintain-framerate";t.sender.setParameters(q).catch(()=>{})}catch(e){}}}}
+/* the phone only reads its screen at 720p while somebody is actually full screen on it */
+function wantSize(){const long=[...peers.values()].some(p=>p.on&&p.hd)?1280:854;if(long!=capLong){capLong=long;if(OVERLAY&&A.size)A.size(long)}}
+function setHd(p,v){if(p.hd==v)return;p.hd=v;wantSize();tune()}
+const watching=p=>view=="full"&&started&&focus==p.id;
+function beatAll(){if(!window.muteBeats)for(const p of peers.values())tell({t:"beat",full:watching(p)},p)}
+function wire(p,ch){p.dc=ch;ch.onopen=()=>{tellState(p);render()};
+ ch.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
+  if(m.t=="beat"){p.heard=Date.now();setHd(p,!!m.full);return}
+  if(m.t=="react"&&REACTS.includes(m.e))float(p,m.e);
+  else if(m.t=="state"){p.paused=!!m.paused;p.none=!!m.none;p.micOff=!!m.muted;if(m.started)begin3();render()}
+  else if(m.t=="start")begin3();
+  else if(m.t=="ping"){if(OVERLAY)A.ping(+m.x,+m.y);else{flash=p.name+" pointed at your screen: "+where(m.x,m.y);render();setTimeout(()=>{flash="";render()},3000)}}}}
+const tell=(o,only)=>{for(const p of only?[only]:peers.values())if(p.dc&&p.dc.readyState=="open")p.dc.send(JSON.stringify(o))};
+const where=(x,y)=>(y<.33?"top":y>.66?"bottom":"middle")+" "+(x<.33?"left":x>.66?"right":"centre");
+/* a red bar on anyone whose connection is struggling: silence, lost data or a long delay */
+const BAD_FOR=4000;
+setInterval(async()=>{beatAll();
+ for(const p of[...peers.values()]){const now=Date.now();
+  /* gone for good, or a connection that never finished */
+  if(!p.on&&now-p.seen>30000){drop(p);continue}
+  if(!p.pc)continue;
+  if(!p.on&&now-p.since>20000){retry(p);continue}
+  const c=p.pc;let bad=p.on&&(c.connectionState!="connected"||p.heard&&now-p.heard>3500);
+  if(p.heard&&now-p.heard>3500)setHd(p,false);
+  try{let lost=0,got=0,rtt=0,chosen="";const all=new Map;(await c.getStats()).forEach(r=>all.set(r.id,r));if(c!=p.pc)continue;
+   for(const r of all.values()){if(r.type=="inbound-rtp"){lost+=r.packetsLost||0;got+=r.packetsReceived||0}
+    else if(r.type=="transport"&&r.selectedCandidatePairId)chosen=r.selectedCandidatePairId;
+    else if(r.type=="candidate-pair"){if(r.nominated&&r.currentRoundTripTime)rtt=r.currentRoundTripTime;
+     /* only what the relay sends to us is counted against the free allowance */
+     const local=all.get(r.localCandidateId);if(local&&local.candidateType=="relay"){const n=r.bytesReceived||0;owed+=Math.max(0,n-(p.pairs[r.id]||0));p.pairs[r.id]=n}}}
+   const pair=all.get(chosen);if(pair){const a=all.get(pair.localCandidateId),b=all.get(pair.remoteCandidateId);p.path=a&&a.candidateType=="relay"||b&&b.candidateType=="relay"?"relay":"direct"}
+   const dl=lost-(p.lost||0),dg=got-(p.got||0);p.lost=lost;p.got=got;if(dl>5&&dl/(dl+dg)>.06||rtt>.45)bad=true}catch(e){}
+  if(bad)p.badUntil=now+BAD_FOR;
+  /* direct but choppy for six seconds: this window alone moves to the relay */
+  p.badFor=bad&&p.on&&now-p.onAt>5000&&p.path=="direct"&&!blocked&&relay.length?(p.badFor||0)+1:0;if(p.badFor>=6){p.badFor=0;goRelay(p)}
+  p.el&&p.el.classList.toggle("weak",now<(p.badUntil||0))}},1000);
+/* if a device can't keep up with sending, send a smaller picture rather than a choppy one */
+let ease=1,calm=0;
+setInterval(async()=>{let strained=false,seenOne=false;for(const p of peers.values()){if(!p.on)continue;try{(await p.pc.getStats()).forEach(r=>{if(r.type=="outbound-rtp"&&r.kind=="video"){seenOne=true;if(r.qualityLimitationReason=="cpu")strained=true}})}catch(e){}}
+ if(!seenOne)return;const was=ease;if(strained){ease=Math.min(2,ease+.25);calm=0}else if(++calm>=4){ease=Math.max(1,ease-.25);calm=0}if(ease!=was)tune()},4000);
+/* 3, 2, 1, on every device together */
+function begin3(){if(started||counting)return;counting=3;menu=false;render();const t=setInterval(()=>{if(--counting<=0){clearInterval(t);counting=0;started=true;view="pip"}render()},1000)}
+function startAll(){tell({t:"start"});send({t:"start"});begin3()}
+
+/* ---------- my screen and voice ---------- */
+const mine=document.createElement("canvas");mine.id="mine";let lastImage=null,decoder=null,decodedAny=false,paint=null;
+/* phone app, fast way: the video chip compresses the screen, we unpack it onto a canvas */
+const codecOf=d=>{for(let i=0;i+6<d.length;i++)if(!d[i]&&!d[i+1]&&d[i+2]==1&&(d[i+3]&31)==7)return"avc1."+[d[i+4],d[i+5],d[i+6]].map(x=>x.toString(16).padStart(2,"0")).join("");return window.testCodec||"avc1.42e02a"};
+const fromB64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
+/* each unpacked frame goes straight into the outgoing video; a canvas is only the fallback */
+function show_(f){decodedAny=true;const long=Math.max(f.displayWidth,f.displayHeight);if(long!=srcLong){srcLong=long;tune()}if(writer){if(writer.desiredSize>0)writer.write(f).catch(()=>f.close());else f.close();return}
+ if(mine.width!=f.displayWidth||mine.height!=f.displayHeight){mine.width=f.displayWidth;mine.height=f.displayHeight}draw2d().drawImage(f,0,0);f.close()}
+let ctx2d=null;const draw2d=()=>ctx2d||=mine.getContext("2d",{alpha:false,desynchronized:true});
+function onChunk(data,isKey,time){const d=fromB64(data);
+ try{/* a new picture size needs a fresh unpacker */
+  if(decoder&&isKey&&codecOf(d)!=decoder.kind){decoder.close();decoder=null}
+  if(!decoder){if(!isKey){A.frameDone();A.keyFrame();return}
+   decoder=new VideoDecoder({output:show_,error:()=>slowWay()});
+   decoder.kind=codecOf(d);decoder.configure({codec:decoder.kind,optimizeForLatency:true,hardwareAcceleration:"no-preference"})}
+  /* never let a queue build up: skip to the next full picture instead */
+  if(decoder.decodeQueueSize>4&&!isKey){decoder.close();decoder=null;A.keyFrame()}
+  else decoder.decode(new EncodedVideoChunk({type:isKey?"key":"delta",timestamp:time,data:d}))}catch(e){slowWay()}
+ A.frameDone()}
+/* older phones: one picture at a time */
+function slowWay(){decoder=null;window.VideoDecoder=undefined;
+ if(writer){writer=null;outVideo=mine.captureStream(30).getVideoTracks()[0];for(const p of peers.values())if(p.pc)for(const t of p.pc.getTransceivers())if(t.receiver.track.kind=="video")t.sender.replaceTrack(paused?null:outVideo)}
+ A.capture(false)}
+function onFrame(data){const i=new Image();i.onload=()=>{lastImage=i;if(mine.width!=i.width||mine.height!=i.height){mine.width=i.width;mine.height=i.height}mine.getContext("2d").drawImage(i,0,0);A.frameDone()};i.onerror=()=>A.frameDone();i.src="data:image/jpeg;base64,"+data}
+async function media(){try{mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){mic=null}
+ if(mic)mic.getAudioTracks().forEach(t=>t.enabled=!micOff);
+ if(OVERLAY){document.body.appendChild(mine);mine.width=640;mine.height=360;draw2d().fillRect(0,0,640,360);
+  if(window.VideoDecoder&&window.MediaStreamTrackGenerator){const g=new MediaStreamTrackGenerator({kind:"video"});writer=g.writable.getWriter();outVideo=g}
+  else outVideo=mine.captureStream(30).getVideoTracks()[0];outAudio=mic&&mic.getAudioTracks()[0];
+  setInterval(()=>{if(lastImage&&!decoder)mine.getContext("2d").drawImage(lastImage,0,0)},500);A.capture(!!window.VideoDecoder)}
+ else{outVideo=shot&&shot.getVideoTracks()[0];const src=[mic,shot].filter(s=>s&&s.getAudioTracks().length);
+  if(src.length>1){const ctx=new AudioContext(),out=ctx.createMediaStreamDestination();for(const s of src)ctx.createMediaStreamSource(s).connect(out);outAudio=out.stream.getAudioTracks()[0]}
+  else outAudio=src[0]&&src[0].getAudioTracks()[0]}
+ if(outVideo)outVideo.contentHint="motion"}
+let audio=null;function meter(p){try{audio||=new AudioContext();const an=audio.createAnalyser();an.fftSize=256;audio.createMediaStreamSource(p.stream).connect(an);const d=new Uint8Array(an.fftSize);
+ clearInterval(p.meter);p.meter=setInterval(()=>{an.getByteTimeDomainData(d);p.el&&p.el.classList.toggle("talk",!p.muted&&d.some(v=>Math.abs(v-128)>14))},200)}catch(e){}}
+
+/* ---------- the windows ---------- */
+const WIDTHS=OVERLAY?[132,176,236]:[260,360,500];
+const play=v=>v.play().catch(()=>{});
+const doc=()=>popped?popped.document:document;
+function float(p,e){if(!p.el)return;const s=document.createElement("div");s.className="float";s.innerHTML=ic(e);s.style.left=15+Math.random()*55+"%";p.el.appendChild(s);setTimeout(()=>s.remove(),1900)}
+/* the video elements are built once and kept, so pictures never flicker or cut out */
+function tile(p){if(!p.el){p.el=doc().createElement("div");p.el.className="tile ring";p.el.dataset.peer=p.id;
+  p.el.innerHTML=`<i class="edge"></i><div class="card"><div class="screen" data-act="screen"><video autoplay playsinline></video><div class="wait"></div></div><div class="name" data-act="open"></div><div class="net" role="status">&#9888; Weak internet</div></div>`;
+  p.video=p.el.querySelector("video");p.video.srcObject=p.stream}
+ const wait=p.el.querySelector(".wait"),why=!p.on?(p.fails?(blocked=="limit"?"Relay used up this month":"Reconnecting…"):"Connecting…"):p.none?p.name+" is watching and can talk":p.paused?p.name+" paused":"";
+ wait.textContent=why;wait.style.display=why?"":"none";p.video.muted=p.muted;
+ const label=`${ic("phones","first")}<span class="who">${esc(p.name)}'s screen</span>${p.micOff?ic("mic","",true):""}${p.muted?ic("sound","",true):""}`,n=p.el.querySelector(".name");if(n.innerHTML!=label)n.innerHTML=label;
+ p.el.classList.toggle("focus",p.id==focus);return p.el}
+const item=(act,icon,label,on,slash,extra="")=>`<button class="glossy ${on?"on":""}" data-act="${act}" ${extra}>${ic(icon,"",slash)}<span>${label}</span></button>`;
+function menuHtml(){const p=peers.get(focus);return`<div class="sheet ring"><i class="edge"></i><div class="in"><div class="head"><span>${p?esc(p.name)+"'s screen":"SideScreen"} · ${live().length+1} synced</span><button class="glossy" data-act="close" aria-label="Close">${ic("x")}</button></div><div class="grid">
+ ${item("full","full","Full screen",view=="full")}${item("side","side","Side by side",view=="side")}${item("move","move","Move")}${item("size","size",["Small","Medium","Large"][size])}
+ ${item("mic","mic",micOff?"Mic off":"Mic on",false,micOff)}${item("sound","sound",p&&p.muted?"Muted":"Their voice",false,p&&p.muted)}${item("pause",paused?"play":"pause",paused?"Resume":"Pause mine",paused)}${item("mini","hide","Hide")}
+ ${REACTS.map(e=>item("react",e,{like:"Like",heart:"Love",laugh:"Haha",fire:"Fire"}[e],false,false,`data-e="${e}"`)).join("")}
+ ${!OVERLAY&&window.documentPictureInPicture?item("pop","pop","Pop out",!!popped):""}${item("stop","stop","Stop")}</div></div></div>`}
+function lobbyHtml(){const up=chans.some(c=>c.up),n=live().length+1;
+ if(counting)return`<div class="sheet ring lobby"><i class="edge"></i><div class="in"><div class="dim">${n} devices synced</div><div class="number" key="${counting}">${counting}</div></div></div>`;
+ return`<div class="sheet ring lobby"><i class="edge"></i><div class="in"><div class="code">${esc(cfg.code)}</div><div class="big">${n}</div><div class="dim">${n==1?"device":"devices"} synced</div>
+ <ul><li><span>${esc(cfg.name)} (you)</span><span>✓</span></li>${[...peers.values()].map(p=>`<li><span>${esc(p.name)}</span><span>${p.on?"✓":"…"}</span></li>`).join("")}</ul>
+ <div class="dim" role="status">${esc(calling?"Calling home…":flash||(up?(cfg.role=="host"?(n>1?"Ready when you are":"Waiting for devices…"):(n>1?"Waiting for Start…":"Looking for your group…")):"Connecting…"))}</div>
+ ${cfg.role=="host"?`<button class="glossy" data-act="go" ${n>1?"":"disabled"}>Start</button>`:""}<button class="glossy" data-act="mini">Hide</button><button class="glossy" data-act="stop">Stop</button></div></div>`}
+function build(){const r=doc().createElement("div");r.id="wrap";r.innerHTML=`<div class="hint glossy" id="hint"></div><button class="arrow" id="up" data-act="up" aria-label="Move up">${ic("up")}</button><div id="tiles"></div><button class="arrow" id="down" data-act="down" aria-label="Move down">${ic("down")}</button><div id="lobby"></div><div id="tip" class="tip" role="alertdialog"></div><button class="pill glossy" id="pill" data-act="show"></button>`;
+ $("root").innerHTML=DEFS;$("root").appendChild(r);for(const[id,attr]of[["shade",{"data-act":"close"}],["exit",{"data-act":"pip",class:"glossy"}]]){const e=doc().createElement(id=="exit"?"button":"div");e.id=id;for(const k in attr)e.setAttribute(k,attr[k]);$("root").appendChild(e)}
+ $("exit").innerHTML=ic("x")+"Exit";if(OVERLAY)new ResizeObserver(fit).observe(r)}
+const q=i=>doc().getElementById(i);
+let lastMenu="",lastLobby="";
+function render(){if(step!="live")return page();if(!q("wrap"))build();
+ const mini=view=="mini",lobby=!mini&&!started,show=(id,on)=>q(id).style.display=on?"":"none",ps=[...peers.values()];
+ if(!focus&&ps.length)focus=ps[0].id;
+ const html=doc().documentElement;html.classList.toggle("menuopen",menu);html.classList.toggle("full",view=="full"&&started);html.classList.toggle("side",view=="side"&&started);
+ q("wrap").style.setProperty("--w",WIDTHS[size]+"px");
+ if(started)for(const p of ps){const el=tile(p);if(el.parentNode!=q("tiles"))q("tiles").appendChild(el);if(p.video.paused&&p.video.srcObject)play(p.video)}
+ else for(const p of ps){const el=tile(p);el.style.display="none";if(el.parentNode!=q("tiles"))q("tiles").appendChild(el);p.video.muted=true}
+ if(started)for(const p of ps)p.el.style.display="";
+ show("tip",tip&&!mini&&!menu&&!counting);const th=`<span>Your mic is muted. Don't forget to unmute!</span><div><button class="glossy" data-act="unmute">${ic("mic")}Unmute</button><button class="glossy" data-act="ok">OK</button></div>`;if(!q("tip").firstChild)q("tip").innerHTML=th;
+ show("tiles",started&&!mini);show("lobby",lobby);show("hint",started&&!mini&&(moving||flash||!ps.length));show("up",moving&&!mini);show("down",moving&&!mini);show("pill",mini);
+ q("hint").innerHTML=moving?`<span>✥ Move</span><button data-act="set">✕ Set</button>`:`<span data-act="open">${esc(flash||"Waiting for others… code "+cfg.code)}</span>`;
+ q("pill").innerHTML=ic("phones")+`${live().length+1} synced · show`;
+ const lh=lobby?lobbyHtml():"";if(lh!=lastLobby){q("lobby").innerHTML=lastLobby=lh}
+ show("shade",menu);const mh=menu?menuHtml():"";if(mh!=lastMenu){q("shade").innerHTML=lastMenu=mh}
+ show("exit",view=="full"&&started&&!menu);
+ beatAll();
+ if(OVERLAY)requestAnimationFrame(fit);
+ else if(!popped&&view!="full"&&view!="side")place()}
+/* tell the phone how big the window needs to be, now and whenever the contents change size */
+function fit(){const w=q("wrap");if(!w)return;const mode=menu?"menu":view=="mini"?"mini":started&&(view=="full"||view=="side")?view:"pip";A.layout(mode,Math.ceil(w.offsetWidth),Math.ceil(w.offsetHeight))}
+function relayout(wide){document.body.classList.toggle("wide",wide);render()}
+function place(){const w=q("wrap"),W=innerWidth,H=innerHeight;w.style.left=(slot[0]?Math.max(0,W-w.offsetWidth-16):16)+"px";w.style.top=[16,Math.max(0,(H-w.offsetHeight)/2),Math.max(0,H-w.offsetHeight-16)][slot[1]]+"px"}
+function setMic(off){micOff=off;if(!off)tip=false;if(mic)mic.getAudioTracks().forEach(t=>t.enabled=!off);tellState()}
+const tellState=only=>tell({t:"state",paused,none:!outVideo,muted:micOff,started},only);
+function act(a,el,e){const holder=e.target.closest("[data-peer]");if(holder)focus=holder.dataset.peer;const p=peers.get(focus);
+ for(const x of peers.values())if(x.video&&x.video.paused&&x.video.srcObject)play(x.video);if(audio&&audio.state=="suspended")audio.resume();
+ if(a=="screen"){if(view=="full"&&p){const v=p.video,r=v.getBoundingClientRect(),vw=v.videoWidth,vh=v.videoHeight;if(!vw)return;const k=Math.min(r.width/vw,r.height/vh),x=(e.clientX-r.left-(r.width-vw*k)/2)/(vw*k),y=(e.clientY-r.top-(r.height-vh*k)/2)/(vh*k);
+    if(x<0||x>1||y<0||y>1)return;tell({t:"ping",x,y},p);const d=doc().createElement("div");d.className="dot";const b=el.getBoundingClientRect();d.style.left=e.clientX-b.left+"px";d.style.top=e.clientY-b.top+"px";el.appendChild(d);setTimeout(()=>d.remove(),1600);return}
+  menu=true}
+ else if(a=="open")menu=true;else if(a=="close"){if(el.id=="shade"&&e.target!=el)return;menu=false}
+ else if(a=="go"){startAll();return}
+ else if(a=="full"||a=="side"){view=view==a?"pip":a;menu=false;moving=false}
+ else if(a=="pip"){view="pip"}
+ else if(a=="move"){view="pip";moving=true;menu=false}else if(a=="set")moving=false;
+ else if(a=="up"||a=="down"){let dy=a=="up"?-1:1,dx=0;if(slot[1]+dy<0||slot[1]+dy>2){dx=slot[0]?-1:1;dy=0}slot=[slot[0]+dx,slot[1]+dy];if(OVERLAY)A.nudge(dx,dy)}
+ else if(a=="size"){size=(size+1)%3;store.set("size",size)}
+ else if(a=="mic")setMic(!micOff);else if(a=="unmute"){setMic(false);tip=false}else if(a=="ok")tip=false;
+ else if(a=="sound"){if(p)p.muted=!p.muted}
+ else if(a=="pause"){paused=!paused;for(const x of peers.values())if(x.pc)for(const t of x.pc.getTransceivers())if(t.receiver.track.kind=="video")t.sender.replaceTrack(paused?null:outVideo);tellState()}
+ else if(a=="react"){const k=el.dataset.e;tell({t:"react",e:k});menu=false;render();for(const x of peers.values())float(x,k);return}
+ else if(a=="mini"){view="mini";menu=moving=false}else if(a=="show")view="pip";
+ else if(a=="pop"){menu=false;popOut();return}
+ else if(a=="stop"){leave();return}
+ render()}
+function onClick(e){const el=e.target.closest("[data-act]");if(el&&step=="live"&&!dragged)act(el.dataset.act,el,e)}
+document.addEventListener("click",onClick);
+/* on a computer the windows can be dragged (the phone app does this itself) */
+let drag=null;
+if(!OVERLAY){document.addEventListener("pointerdown",e=>{dragged=false;const w=e.target.closest("#wrap");if(w&&view=="pip"&&!popped)drag={w,x:e.clientX-w.offsetLeft,y:e.clientY-w.offsetTop,from:[e.clientX,e.clientY]}});
+ document.addEventListener("pointermove",e=>{if(!drag)return;if(Math.hypot(e.clientX-drag.from[0],e.clientY-drag.from[1])>6)dragged=true;if(dragged){drag.w.style.left=e.clientX-drag.x+"px";drag.w.style.top=e.clientY-drag.y+"px"}});
+ document.addEventListener("pointerup",()=>{if(drag&&dragged){const w=drag.w;slot=[w.offsetLeft+w.offsetWidth/2>innerWidth/2?1:0,Math.max(0,Math.min(2,Math.floor((w.offsetTop+w.offsetHeight/2)/innerHeight*3)))];place()}drag=null})}
+async function popOut(){if(popped){popped.close();return}
+ try{popped=await documentPictureInPicture.requestWindow({width:420,height:420})}catch(e){flash="This browser can't pop the window out.";render();return}
+ const d=popped.document;d.head.appendChild(document.querySelector("style").cloneNode(true));d.body.appendChild($("root"));d.addEventListener("click",onClick);
+ popped.addEventListener("pagehide",()=>{const r=popped.document.getElementById("root");popped=null;document.body.appendChild(r);render()});render()}
+
+/* ---------- getting started ---------- */
+const newCode=()=>{const a="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";return[...crypto.getRandomValues(new Uint8Array(6))].map(x=>a[x%32]).join("")};
+const clean=s=>String(s).toUpperCase().replace(/[^A-Z0-9]/g,"");
+function problem(s){note=s;page()}
+function started_(){step="running";note="";page()}
+function refresh(){if(A&&!OVERLAY){if(A.running())step="running";else if(step=="running")step="home";page()}}
+function page(){if(OVERLAY)return;const alert=note?`<div class="alert" role="alert">${esc(note)}</div>`:"",label=canShare?"Share my screen":"Watch and talk",limit=canShare?"":`<p>This device's browser can't share its screen, so you can watch and talk.</p>`;
+ const screens={
+  home:`<h1>SideScreen</h1><p>See each other's screens, like sitting side by side. Up to ${MAX} devices.</p><input id="name" aria-label="Your name" placeholder="Your name" maxlength="24" value="${esc(cfg.name)}">
+   <button class="main" data-go="host">Start and get a code</button><button class="glossy" data-go="join">I have a code</button>${alert}`,
+  host:`<h1>Your code</h1><div class="code">${esc(cfg.code)}</div><p>Send this to your friends. Only give it to people you trust with your screen.</p><button class="glossy" data-go="copy">${A?"Send the code":"Copy the code"}</button><button class="main" data-go="share">${label}</button><button class="glossy" data-go="home">Back</button>${limit}${alert}`,
+  join:`<h1>Friend's code</h1><input id="code" aria-label="Code" placeholder="6 letters and numbers" autocapitalize="characters" autocomplete="off" maxlength="9"><button class="main" data-go="joined">${label}</button><button class="glossy" data-go="home">Back</button>${limit}${alert}`,
+  running:`<h1>You're sharing</h1><div class="code">${esc(cfg.code||store.get("code"))}</div><p>The floating window shows the sync screen. Open any app or game.</p><button class="glossy" data-go="stop">Stop sharing</button>`};
+ $("root").innerHTML=DEFS+`<div id="page">${screens[step]}</div>`}
+document.addEventListener("click",async e=>{const el=e.target.closest("[data-go]");if(!el)return;const go=el.dataset.go;
+ if($("name"))cfg.name=$("name").value.trim();
+ if((go=="host"||go=="join")&&!cfg.name){problem("Type your name first.");return}
+ note="";
+ if(go=="host"){store.set("name",cfg.name);cfg.role="host";cfg.code=newCode();step="host"}
+ else if(go=="join"){store.set("name",cfg.name);cfg.role="guest";step="join"}
+ else if(go=="copy"){if(A)A.copy(cfg.code);else navigator.clipboard.writeText(cfg.code).then(()=>problem("Copied.")).catch(()=>problem("Select the code and copy it."));return}
+ else if(go=="share"||go=="joined"){if(go=="joined"){const c=clean($("code").value);if(c.length!=6){problem("The code has 6 letters and numbers.");return}cfg.code=c}
+  store.set("code",cfg.code);
+  if(A){A.start(JSON.stringify(cfg));return}
+  if(!navigator.mediaDevices){problem("Open this from its web address (https) in an up-to-date browser.");return}
+  if(canShare){try{shot=await navigator.mediaDevices.getDisplayMedia({video:{width:{max:1280},height:{max:720},frameRate:{ideal:30,max:30}},audio:true})}catch(x){problem("Pick a screen or window to share.");return}shot.getVideoTracks()[0].onended=leave}
+  await begin();return}
+ else if(go=="stop"){A.stop();step="home"}else if(go=="home")step="home";
+ page()});
+async function begin(){step="live";calling=true;render();await Promise.all([callHome(),sleep(800)]);calling=false;flash=WHY[blocked]||"";render();await media();await openRoom(cfg.code)}
+function leave(){report();const bye=send({t:"bye"});clearInterval(beat);
+ Promise.race([bye,new Promise(r=>setTimeout(r,700))]).then(()=>setTimeout(()=>{if(OVERLAY){A.stop();return}location.reload()},200))}
+addEventListener("pagehide",()=>{report();send({t:"bye"});popped&&popped.close()});addEventListener("resize",()=>step=="live"&&!popped&&!OVERLAY&&render());
+document.body.classList.toggle("wide",!OVERLAY&&innerWidth>innerHeight);
+if(OVERLAY){document.documentElement.classList.add("overlay");cfg=JSON.parse(A.config());document.body.classList.toggle("wide",A.wide());begin()}else{page();refresh()}
+</script></body></html>

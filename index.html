@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PC Hub</title><link rel="icon" href="icons/sidescreen.png">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0c0e16;color:#f2f4f8;font:16px/1.5 system-ui,Roboto,sans-serif;color-scheme:dark}
+main{max-width:860px;margin:0 auto;padding:48px 20px}h1{margin:0;font-size:36px}p{color:#a6acbd;margin:4px 0 28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.grid a{display:flex;flex-direction:column;gap:10px;padding:20px;border-radius:18px;background:#161925;border:1px solid #2a2f40;color:inherit;text-decoration:none}
+.grid a:hover,.grid a:focus-visible{border-color:#5b93f5}.grid img{width:64px;height:64px;border-radius:15px}.grid b{font-size:19px}.grid span{color:#a6acbd;font-size:14px}
+#view{display:none;flex-direction:column;height:100%}
+header{display:flex;align-items:center;gap:14px;padding:8px 14px;background:#161925}header b{flex:1}header a{color:#8fb8ff;text-decoration:none;padding:6px 4px}
+iframe{flex:1;border:0;width:100%;background:#fff}
+body.open main{display:none}body.open #view{display:flex}
+</style></head><body>
+<main><h1>PC Hub</h1><p>Click a tool to use it right here. Nothing to download.</p><div class="grid" id="grid"></div></main>
+<div id="view"><header><a href="#">&#8592; PC Hub</a><b id="title"></b><a id="full" target="_blank" rel="noopener">Full page &#8599;</a></header></div>
+<script>
+const APPS={
+ sidescreen:["SideScreen","apps/sidescreen.html","Share screens with friends using a 6-character code."],
+ "rent-split":["Rent Split","apps/rent-split/","Plan rent, savings and goals from your pay and statements."],
+ "route-roam":["Route & Roam","apps/route-roam/","Plan a drive with stops and arrival times."],
+ "zip-to-apk":["Zip to APK","apps/zip-to-apk.html","Turn a zipped Android project into an app file using your GitHub."]};
+const grid=document.getElementById("grid"),view=document.getElementById("view");
+for(const[id,[name,,about]]of Object.entries(APPS))grid.insertAdjacentHTML("beforeend",`<a href="#${id}"><img src="icons/${id}.png" alt=""><b>${name.replace("&","&amp;")}</b><span>${about}</span></a>`);
+let frame=null;
+function route(){const app=APPS[location.hash.slice(1)];if(frame){frame.remove();frame=null}document.body.classList.toggle("open",!!app);document.title=app?app[0]+" · PC Hub":"PC Hub";if(!app)return;
+ document.getElementById("title").textContent=app[0];document.getElementById("full").href=app[1];
+ frame=document.createElement("iframe");frame.title=app[0];frame.allow="display-capture *; microphone *; geolocation *; clipboard-write *; autoplay *; fullscreen *";frame.src=app[1];view.appendChild(frame)}
+addEventListener("hashchange",route);route();
+</script></body></html>

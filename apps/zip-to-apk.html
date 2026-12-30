@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zip to APK</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{--bg:#eef3ef;--fg:#13261c;--card:#fff;--line:#b9cbbf;--go:#17663a;--on:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101c16;--fg:#e2efe6;--card:#182a20;--line:#3a5445;--go:#6fd695;--on:#08130c;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:1.5rem 1rem}
+h1{font-size:2rem;margin:0 0 .25rem}
+label{display:block;margin-top:1rem;font-weight:600}
+input,button,.get{box-sizing:border-box;width:100%;font:inherit;padding:.7rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+button,.get{margin-top:1.25rem;background:var(--go);color:var(--on);border:0;font-weight:700;display:block;text-align:center;text-decoration:none}
+button:disabled{opacity:.5}
+a{color:var(--go)}
+#log{white-space:pre-wrap;overflow-wrap:anywhere;border-left:4px solid var(--go);padding-left:.75rem;margin-top:1.25rem}
+#log:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Zip to APK</h1>
+<p>Upload a zipped Android Gradle project. GitHub builds it and gives you the APK.</p>
+<label for="token">GitHub token (classic, with “repo” and “workflow” ticked)</label>
+<input id="token" type="password" autocomplete="off">
+<p><a href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=Zip+to+APK" target="_blank" rel="noopener">Create a token</a></p>
+<label for="repo">New repository name</label>
+<input id="repo" value="my-apk-build" autocapitalize="off">
+<label for="zip">Project zip</label>
+<input id="zip" type="file" accept=".zip">
+<button id="go">Build APK</button>
+<div id="log" role="status"></div>
+<div id="out"></div>
+</main>
+
+<script type="text/plain" id="workflow">name: Build APK
+on:
+  push:
+    branches: ['**']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Find project
+        id: find
+        run: |
+          f=$(find . -name 'settings.gradle' -o -name 'settings.gradle.kts' | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2-)
+          if [ -z "$f" ]; then echo "No settings.gradle found"; exit 1; fi
+          d=$(dirname "$f")
+          echo "dir=$d" >> "$GITHUB_OUTPUT"
+          if [ -f "$d/gradlew" ] && [ -f "$d/gradle/wrapper/gradle-wrapper.jar" ]; then echo "wrapper=yes" >> "$GITHUB_OUTPUT"; fi
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.find.outputs.wrapper != 'yes'
+        with:
+          gradle-version: '8.9'
+      - name: Build
+        working-directory: ${{ steps.find.outputs.dir }}
+        run: |
+          if [ "${{ steps.find.outputs.wrapper }}" = "yes" ]; then
+            sed -i 's/\r$//' gradlew
+            bash gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir apks
+          find . -path '*/outputs/apk/*' -name '*.apk' -exec cp {} apks/ \;
+          gh release create "build-${{ github.run_number }}" apks/*.apk --title "Build ${{ github.run_number }}"
+</script>
+
+<script>
+const $ = id => document.getElementById(id);
+const WF = '.github/workflows/apk-builder.yml';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const say = t => $('log').textContent += t + '\n';
+
+async function api(path, body, method) {
+  const r = await fetch('https://api.github.com' + path, {
+    method: method || (body ? 'POST' : 'GET'),
+    cache: 'no-store',
+    headers: { Authorization: 'Bearer ' + $('token').value.trim(), Accept: 'application/vnd.github+json' },
+    body: body && JSON.stringify(body)
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(`GitHub error ${r.status}: ${data.message || 'request failed'}`), { status: r.status });
+  return data;
+}
+
+async function readZip(file) {
+  const zip = await JSZip.loadAsync(file);
+  const skip = /(^|\/)(\.git|\.github|\.gradle|build|node_modules|__MACOSX)\/|(^|\/)(local\.properties|\.DS_Store)$/;
+  const files = Object.values(zip.files).filter(f => !f.dir && !skip.test(f.name));
+  if (!files.some(f => /(^|\/)settings\.gradle(\.kts)?$/.test(f.name)))
+    throw new Error('No settings.gradle in this zip. Zip the whole Android project folder.');
+  return files;
+}
+
+async function build() {
+  const file = $('zip').files[0];
+  const name = $('repo').value.trim();
+  if (!$('token').value.trim() || !file || !/^[\w.-]+$/.test(name))
+    throw new Error('Add your token, a repository name without spaces, and a zip.');
+
+  say('Reading zip…');
+  const files = await readZip(file);
+  const user = (await api('/user')).login;
+  const base = `/repos/${user}/${name}`;
+
+  let repo;
+  try { repo = await api(base); }
+  catch (e) {
+    if (e.status !== 404) throw e;
+    say('Creating a private repository…');
+    repo = await api('/user/repos', { name, private: true, auto_init: true });
+  }
+
+  let head;
+  for (let i = 0; !head; i++) {
+    try { head = (await api(`${base}/git/ref/heads/${repo.default_branch}`)).object.sha; }
+    catch (e) { if (i > 5) throw e; await sleep(2000); }
+  }
+
+  // Never overwrite a repository this page didn't make
+  const old = (await api(`${base}/git/trees/${head}?recursive=1`)).tree;
+  if (!old.some(f => f.path === WF) && old.some(f => f.path !== 'README.md'))
+    throw new Error('That repository already holds other work. Pick a new name.');
+
+  const tree = [{ path: WF, mode: '100644', type: 'blob', content: $('workflow').textContent }];
+  for (let i = 0; i < files.length; i++) {
+    $('log').textContent = `Uploading file ${i + 1} of ${files.length}…\n`;
+    const blob = await api(`${base}/git/blobs`, { content: await files[i].async('base64'), encoding: 'base64' });
+    tree.push({ path: files[i].name, mode: '100644', type: 'blob', sha: blob.sha });
+  }
+
+  const t = await api(`${base}/git/trees`, { tree });
+  const commit = await api(`${base}/git/commits`, { message: 'Build ' + file.name, tree: t.sha, parents: [head] });
+  await api(`${base}/git/refs/heads/${repo.default_branch}`, { sha: commit.sha }, 'PATCH');
+
+  say('Building on GitHub. This usually takes a few minutes; keep this page open.');
+  let run, last;
+  for (let i = 0; i < 240; i++) {
+    await sleep(8000);
+    run = (await api(`${base}/actions/runs?head_sha=${commit.sha}`)).workflow_runs[0];
+    if (!run && i > 15) throw new Error('No build started. Check that Actions is enabled for your account.');
+    if (!run) continue;
+    if (run.status !== last) say('Status: ' + (last = run.status).replace('_', ' '));
+    if (run.status === 'completed') break;
+  }
+  if (!run || run.status !== 'completed') throw new Error('Still building. Check the Actions tab on GitHub.');
+  if (run.conclusion !== 'success') {
+    link(run.html_url, 'See the build log');
+    throw new Error('The build failed. Open the log to find the error.');
+  }
+
+  const rel = await api(`${base}/releases/tags/build-${run.run_number}`);
+  rel.assets.forEach(a => link(a.browser_download_url, 'Download ' + a.name));
+  say('Done. If the download shows “not found”, sign in to GitHub in this browser.');
+}
+
+function link(url, text) {
+  const a = Object.assign(document.createElement('a'), { href: url, textContent: text, className: 'get', target: '_blank', rel: 'noopener' });
+  $('out').append(a);
+}
+
+$('go').onclick = async () => {
+  $('go').disabled = true;
+  $('log').textContent = $('out').textContent = '';
+  try { await build(); } catch (e) { say(e.message); }
+  $('go').disabled = false;
+};
+</script>
+</body>
+</html>
