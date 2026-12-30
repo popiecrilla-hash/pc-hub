@@ -78,6 +78,8 @@ details{margin-top:18px;color:#a6acbd}
 canvas#mine{position:fixed;left:0;top:40px;z-index:0;width:2px;height:2px;opacity:.02;pointer-events:none}
 #floatbtn,#floating{position:fixed;z-index:20;left:50%;transform:translateX(-50%)}#floatbtn{top:14px;border-radius:30px;padding:12px 22px;font-weight:700;white-space:nowrap}
 #floating{top:40%;text-align:center;width:min(90%,420px);color:#a6acbd}.back{display:block;text-align:center;margin-top:8px;color:#8fb8ff;text-decoration:none}
+html.desk,html.desk body{background:transparent!important;overflow:hidden}
+html.desk #page{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;max-height:92vh;overflow:auto;background:#0c0e16;border:2px solid #c9ced9;border-radius:22px;box-sizing:border-box}
 </style></head><body><div id="root"></div>
 <script>
 const A=window.Android,OVERLAY=!!(A&&A.isOverlay()),$=i=>document.getElementById(i);
@@ -92,7 +94,7 @@ const peers=new Map,live=()=>[...peers.values()].filter(p=>p.on);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 /* ---------- home: hands out passes for the Cloudflare relay and counts what gets used ---------- */
-const HOME="https://sidescreen-home.sidescreen-link.workers.dev",APP=A?"SideScreen (Android)":"SideScreen (Web)";
+const HOME="https://sidescreen-home.sidescreen-link.workers.dev",APP=A?"SideScreen (Android)":"SideScreen (Windows)";
 const randomId=()=>[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,"0")).join("");
 /* stays the same when this device rejoins, so it replaces its old window instead of adding a second one */
 const DEVICE=A&&A.device?A.device():(()=>{try{let d=sessionStorage.getItem("dev");if(!d)sessionStorage.setItem("dev",d=randomId());return d}catch(e){return randomId()}})();
@@ -240,7 +242,8 @@ function wire(p,ch){p.dc=ch;ch.onopen=()=>{tellState(p);render()};
   if(m.t=="react"&&REACTS.includes(m.e))float(p,m.e);
   else if(m.t=="state"){p.paused=!!m.paused;p.none=!!m.none;p.micOff=!!m.muted;if(m.started)begin3();render()}
   else if(m.t=="start")begin3();
-  else if(m.t=="ping"){if(OVERLAY)A.ping(+m.x,+m.y);else{flash=p.name+" pointed at your screen: "+where(m.x,m.y);render();setTimeout(()=>{flash="";render()},3000)}}}}
+  else if(m.t=="ping"){if(OVERLAY)A.ping(+m.x,+m.y);else if(window.desk){const d=document.createElement("div");d.className="dot";d.style.cssText=`position:fixed;z-index:30;left:${+m.x*innerWidth}px;top:${+m.y*innerHeight}px`;document.body.appendChild(d);setTimeout(()=>d.remove(),1600)}
+   else{flash=p.name+" pointed at your screen: "+where(m.x,m.y);render();setTimeout(()=>{flash="";render()},3000)}}}}
 const tell=(o,only)=>{for(const p of only?[only]:peers.values())if(p.dc&&p.dc.readyState=="open")p.dc.send(JSON.stringify(o))};
 const where=(x,y)=>(y<.33?"top":y>.66?"bottom":"middle")+" "+(x<.33?"left":x>.66?"right":"centre");
 /* a red bar on anyone whose connection is struggling: silence, lost data or a long delay */
@@ -328,7 +331,7 @@ function menuHtml(){const p=peers.get(focus);return`<div class="sheet ring"><i c
  ${item("full","full","Full screen",view=="full")}${item("side","side","Side by side",view=="side")}${item("move","move","Move")}${item("size","size",["Small","Medium","Large"][size])}
  ${item("mic","mic",micOff?"Mic off":"Mic on",false,micOff)}${item("sound","sound",p&&p.muted?"Muted":"Their voice",false,p&&p.muted)}${item("pause",paused?"play":"pause",paused?"Resume":"Pause mine",paused)}${item("mini","hide","Hide")}
  ${REACTS.map(e=>item("react",e,{like:"Like",heart:"Love",laugh:"Haha",fire:"Fire"}[e],false,false,`data-e="${e}"`)).join("")}
- ${!OVERLAY&&window.documentPictureInPicture?item("pop","pop","Pop out",!!popped):""}${item("stop","stop","Stop")}</div></div></div>`}
+ ${!OVERLAY&&!window.desk&&window.documentPictureInPicture?item("pop","pop","Pop out",!!popped):""}${item("stop","stop","Stop")}</div></div></div>`}
 function lobbyHtml(){const up=chans.some(c=>c.up),n=live().length+1;
  if(counting)return`<div class="sheet ring lobby"><i class="edge"></i><div class="in"><div class="dim">${n} devices synced</div><div class="number" key="${counting}">${counting}</div></div></div>`;
  return`<div class="sheet ring lobby"><i class="edge"></i><div class="in"><div class="code">${esc(cfg.code)}</div><div class="big">${n}</div><div class="dim">${n==1?"device":"devices"} synced</div>
@@ -364,7 +367,7 @@ function relayout(wide){document.body.classList.toggle("wide",wide);render()}
 function place(){const w=q("wrap"),W=innerWidth,H=innerHeight;w.style.left=(slot[0]?Math.max(0,W-w.offsetWidth-16):16)+"px";w.style.top=[16,Math.max(0,(H-w.offsetHeight)/2),Math.max(0,H-w.offsetHeight-16)][slot[1]]+"px"}
 function setMic(off){micOff=off;if(!off)tip=false;if(mic)mic.getAudioTracks().forEach(t=>t.enabled=!off);tellState()}
 const tellState=only=>tell({t:"state",paused,none:!outVideo,muted:micOff,started},only);
-let floated=false;const canFloat=!OVERLAY&&!!window.documentPictureInPicture;
+let floated=false;const DESK=window.desk,canFloat=!OVERLAY&&!DESK&&!!window.documentPictureInPicture;
 function floatOnce(){if(canFloat&&!floated&&!popped){floated=true;popOut()}}
 function floatUi(){if(!canFloat)return;let b=$("floatbtn"),n=$("floating");
  if(!b){b=document.createElement("button");b.id="floatbtn";b.className="glossy";b.textContent="Float over everything";b.onclick=()=>popOut();n=document.createElement("p");n.id="floating";n.textContent="SideScreen is floating over your other windows. Keep this tab open. Close the small window to bring it back here.";document.body.append(b,n)}
@@ -412,12 +415,13 @@ function refresh(){if(A&&!OVERLAY){if(A.running())step="running";else if(step=="
 function page(){if(OVERLAY)return;const alert=note?`<div class="alert" role="alert">${esc(note)}</div>`:"",label=canShare?"Share my screen":"Watch and talk",limit=canShare?"":`<p>This device's browser can't share its screen, so you can watch and talk.</p>`;
  const screens={
   home:`<h1>SideScreen</h1><p>See each other's screens, like sitting side by side. Up to ${MAX} devices.</p><input id="name" aria-label="Your name" placeholder="Your name" maxlength="24" value="${esc(cfg.name)}">
-   <button class="main" data-go="host">Start and get a code</button><button class="glossy" data-go="join">I have a code</button>${alert}${A?"":`<a class="back" href="../">&#8592; PC Hub</a>`}`,
+   <button class="main" data-go="host">Start and get a code</button><button class="glossy" data-go="join">I have a code</button>${alert}${window.desk?`<button class="glossy" data-go="quit">Quit SideScreen</button>`:""}`,
   host:`<h1>Your code</h1><div class="code">${esc(cfg.code)}</div><p>Send this to your friends. Only give it to people you trust with your screen.</p><button class="glossy" data-go="copy">${A?"Send the code":"Copy the code"}</button><button class="main" data-go="share">${label}</button><button class="glossy" data-go="home">Back</button>${limit}${alert}`,
   join:`<h1>Friend's code</h1><input id="code" aria-label="Code" placeholder="6 letters and numbers" autocapitalize="characters" autocomplete="off" maxlength="9"><button class="main" data-go="joined">${label}</button><button class="glossy" data-go="home">Back</button>${limit}${alert}`,
   running:`<h1>You're sharing</h1><div class="code">${esc(cfg.code||store.get("code"))}</div><p>The floating window shows the sync screen. Open any app or game.</p><button class="glossy" data-go="stop">Stop sharing</button>`};
  $("root").innerHTML=DEFS+`<div id="page">${screens[step]}</div>`}
 document.addEventListener("click",async e=>{const el=e.target.closest("[data-go]");if(!el)return;const go=el.dataset.go;
+ if(go=="quit"){window.desk.quit();return}
  if($("name"))cfg.name=$("name").value.trim();
  if((go=="host"||go=="join")&&!cfg.name){problem("Type your name first.");return}
  note="";
@@ -437,5 +441,9 @@ function leave(){report();const bye=send({t:"bye"});clearInterval(beat);
  Promise.race([bye,new Promise(r=>setTimeout(r,700))]).then(()=>setTimeout(()=>{if(OVERLAY){A.stop();return}location.reload()},200))}
 addEventListener("pagehide",()=>{report();send({t:"bye"});popped&&popped.close()});addEventListener("resize",()=>step=="live"&&!popped&&!OVERLAY&&render());
 document.body.classList.toggle("wide",!OVERLAY&&innerWidth>innerHeight);
+if(window.desk){document.documentElement.classList.add("desk");let through=null;
+ /* clicks on empty space go to whatever is underneath */
+ const pass=v=>{if(v!==through){through=v;window.desk.through(v)}};
+ addEventListener("mousemove",e=>{const t=document.elementFromPoint(e.clientX,e.clientY);pass(!drag&&(!t||t===document.body||t===document.documentElement||t.id=="root"))})}
 if(OVERLAY){document.documentElement.classList.add("overlay");cfg=JSON.parse(A.config());document.body.classList.toggle("wide",A.wide());begin()}else{page();refresh()}
 </script></body></html>

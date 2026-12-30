@@ -1,0 +1,27 @@
+name: SideScreen for Windows
+on:
+  push:
+    branches: [main]
+    paths: [desktop/**, .github/workflows/windows.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults: {run: {working-directory: desktop, shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install
+      - run: npx electron-builder --win --publish never
+      - name: Check that two copies can sync
+        timeout-minutes: 6
+        run: ./dist/win-unpacked/SideScreen.exe --smoke --enable-logging=file --log-file=smoke.log > out.txt 2>&1; code=$?; cat out.txt; exit $code
+      - name: Publish the installer
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          gh release view windows >/dev/null 2>&1 || gh release create windows --title "SideScreen for Windows" --notes ""
+          gh release upload windows dist/SideScreen-Setup.exe --clobber
+          gh release edit windows --notes "Version 1.0.0: first Windows version. Floats friends' screens over everything, shares your screen, syncs with the phone app by code."
