@@ -1,4 +1,5 @@
-{"name":"sidescreen","productName":"SideScreen","version":"1.0.0","description":"Share screens with friends","author":"popiecrilla-hash","main":"main.js",
+{"name":"sidescreen","productName":"SideScreen","version":"1.1.0","description":"Share screens with friends","author":"popiecrilla-hash","main":"main.js",
+ "dependencies":{"uiohook-napi":"^1.5.4"},
  "devDependencies":{"electron":"^33.2.0","electron-builder":"^25.1.8"},
- "build":{"appId":"com.pchub.sidescreen","files":["main.js","preload.js","app/**"],"win":{"target":"nsis","icon":"build/icon.png"},
+ "build":{"appId":"com.pchub.sidescreen","npmRebuild":false,"files":["main.js","preload.js","app/**"],"win":{"target":"nsis","icon":"build/icon.png"},
   "nsis":{"oneClick":true,"runAfterFinish":true,"createDesktopShortcut":true,"artifactName":"SideScreen-Setup.exe"},"publish":null}}

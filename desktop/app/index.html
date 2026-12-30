@@ -80,6 +80,19 @@ canvas#mine{position:fixed;left:0;top:40px;z-index:0;width:2px;height:2px;opacit
 #floating{top:40%;text-align:center;width:min(90%,420px);color:#a6acbd}.back{display:block;text-align:center;margin-top:8px;color:#8fb8ff;text-decoration:none}
 html.desk,html.desk body{background:transparent!important;overflow:hidden}
 html.desk #page{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;max-height:92vh;overflow:auto;background:#0c0e16;border:2px solid #c9ced9;border-radius:22px;box-sizing:border-box}
+/* see-through, compact menu */
+#shade .sheet{background:transparent;width:min(248px,94vw);padding:5px}#shade .sheet .in{background:transparent;padding:5px;max-height:calc(96vh - 10px)}
+#shade .head{font-size:12px;text-shadow:0 1px 3px #000,0 0 6px #000;padding:0 2px 4px}#shade .head button{width:26px;height:26px}#shade .head svg.ic{width:13px;height:13px}
+#shade .grid{gap:4px}#shade .grid button{height:44px;border-radius:10px;font-size:9.5px;gap:1px;opacity:.88}#shade .grid svg.ic{width:18px;height:18px}
+.vol{display:flex;align-items:center;gap:8px;margin-top:5px;padding:4px 9px;border-radius:10px;background:#14161ccc;font-size:11px;white-space:nowrap}
+.vol span{max-width:88px;overflow:hidden;text-overflow:ellipsis}.vol input{flex:1;min-width:0;height:26px;accent-color:#5b93f5}.vol b{width:34px;text-align:right}
+@media (orientation:landscape){#shade .sheet{width:min(380px,94vw)}}
+/* hold to talk: joined to the right of the minimized bar, or detached and dragged anywhere */
+#wrap.talk{position:relative;padding-right:46px;min-height:48px;justify-content:center}
+#ptt{position:absolute;right:0;top:50%;margin-top:-22px;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;z-index:6;touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#ptt.on{background:linear-gradient(#6fe39b,#2faa62 49%,#1f8f4e 51%,#2aa35c);box-shadow:0 0 12px #43d17a}
+.full #wrap.talk,.side #wrap.talk{padding-right:0}.full #ptt,.side #ptt{right:8px}
+#ptt.free{position:fixed;right:auto;margin:0;width:52px;height:52px;z-index:25;cursor:grab}
 </style></head><body><div id="root"></div>
 <script>
 const A=window.Android,OVERLAY=!!(A&&A.isOverlay()),$=i=>document.getElementById(i);
@@ -323,15 +336,16 @@ function tile(p){if(!p.el){p.el=doc().createElement("div");p.el.className="tile 
   p.el.innerHTML=`<i class="edge"></i><div class="card"><div class="screen" data-act="screen"><video autoplay playsinline></video><div class="wait"></div></div><div class="name" data-act="open"></div><div class="net" role="status">&#9888; Weak internet</div></div>`;
   p.video=p.el.querySelector("video");p.video.srcObject=p.stream}
  const wait=p.el.querySelector(".wait"),why=!p.on?(p.fails?(blocked=="limit"?"Relay used up this month":"Reconnecting…"):"Connecting…"):p.none?p.name+" is watching and can talk":p.paused?p.name+" paused":"";
- wait.textContent=why;wait.style.display=why?"":"none";p.video.muted=p.muted;
+ wait.textContent=why;wait.style.display=why?"":"none";p.video.muted=p.muted;p.vol??=volumeOf(p.name);p.video.volume=p.vol/100;
  const label=`${ic("phones","first")}<span class="who">${esc(p.name)}'s screen</span>${p.micOff?ic("mic","",true):""}${p.muted?ic("sound","",true):""}`,n=p.el.querySelector(".name");if(n.innerHTML!=label)n.innerHTML=label;
  p.el.classList.toggle("focus",p.id==focus);return p.el}
 const item=(act,icon,label,on,slash,extra="")=>`<button class="glossy ${on?"on":""}" data-act="${act}" ${extra}>${ic(icon,"",slash)}<span>${label}</span></button>`;
+function volumeOf(n){const v=parseFloat(store.get("vol:"+n));return v>=0&&v<=100?v:100}
 function menuHtml(){const p=peers.get(focus);return`<div class="sheet ring"><i class="edge"></i><div class="in"><div class="head"><span>${p?esc(p.name)+"'s screen":"SideScreen"} · ${live().length+1} synced</span><button class="glossy" data-act="close" aria-label="Close">${ic("x")}</button></div><div class="grid">
  ${item("full","full","Full screen",view=="full")}${item("side","side","Side by side",view=="side")}${item("move","move","Move")}${item("size","size",["Small","Medium","Large"][size])}
- ${item("mic","mic",micOff?"Mic off":"Mic on",false,micOff)}${item("sound","sound",p&&p.muted?"Muted":"Their voice",false,p&&p.muted)}${item("pause",paused?"play":"pause",paused?"Resume":"Pause mine",paused)}${item("mini","hide","Hide")}
+ ${item("mic","mic",micOff?"Mic off":"Mic on",false,micOff)}${item("sound","sound",p&&p.muted?"Muted":"Their voice",false,p&&p.muted)}${item("pause",paused?"play":"pause",paused?"Resume":"Pause mine",paused)}${item("mini","hide","Hide")}${item("detach","move",detached?"Attach mic":"Mic detach",detached)}${window.desk&&window.desk.capture?item("key","mic",capturing?"Press a key":binding?"Key: "+esc(binding.name):"Push-to-talk keybind",!!binding):""}
  ${REACTS.map(e=>item("react",e,{like:"Like",heart:"Love",laugh:"Haha",fire:"Fire"}[e],false,false,`data-e="${e}"`)).join("")}
- ${!OVERLAY&&!window.desk&&window.documentPictureInPicture?item("pop","pop","Pop out",!!popped):""}${item("stop","stop","Stop")}</div></div></div>`}
+ ${!OVERLAY&&!window.desk&&window.documentPictureInPicture?item("pop","pop","Pop out",!!popped):""}${item("stop","stop","Stop")}</div>${p?`<label class="vol"><span>${esc(p.name)}'s volume</span><input type="range" id="vol" min="0" max="100" step="5" value="${p.vol??100}"><b>${p.vol??100}%</b></label>`:""}</div></div>`}
 function lobbyHtml(){const up=chans.some(c=>c.up),n=live().length+1;
  if(counting)return`<div class="sheet ring lobby"><i class="edge"></i><div class="in"><div class="dim">${n} devices synced</div><div class="number" key="${counting}">${counting}</div></div></div>`;
  return`<div class="sheet ring lobby"><i class="edge"></i><div class="in"><div class="code">${esc(cfg.code)}</div><div class="big">${n}</div><div class="dim">${n==1?"device":"devices"} synced</div>
@@ -339,7 +353,7 @@ function lobbyHtml(){const up=chans.some(c=>c.up),n=live().length+1;
  <div class="dim" role="status">${esc(calling?"Calling home…":flash||(up?(cfg.role=="host"?(n>1?"Ready when you are":"Waiting for devices…"):(n>1?"Waiting for Start…":"Looking for your group…")):"Connecting…"))}</div>
  ${cfg.role=="host"?`<button class="glossy" data-act="go" ${n>1?"":"disabled"}>Start</button>`:""}<button class="glossy" data-act="mini">Hide</button><button class="glossy" data-act="stop">Stop</button></div></div>`}
 function build(){const r=doc().createElement("div");r.id="wrap";r.innerHTML=`<div class="hint glossy" id="hint"></div><button class="arrow" id="up" data-act="up" aria-label="Move up">${ic("up")}</button><div id="tiles"></div><button class="arrow" id="down" data-act="down" aria-label="Move down">${ic("down")}</button><div id="lobby"></div><div id="tip" class="tip" role="alertdialog"></div><button class="pill glossy" id="pill" data-act="show"></button>`;
- $("root").innerHTML=DEFS;$("root").appendChild(r);for(const[id,attr]of[["shade",{"data-act":"close"}],["exit",{"data-act":"pip",class:"glossy"}]]){const e=doc().createElement(id=="exit"?"button":"div");e.id=id;for(const k in attr)e.setAttribute(k,attr[k]);$("root").appendChild(e)}
+ r.appendChild(talkButton());$("root").innerHTML=DEFS;$("root").appendChild(r);for(const[id,attr]of[["shade",{"data-act":"close"}],["exit",{"data-act":"pip",class:"glossy"}]]){const e=doc().createElement(id=="exit"?"button":"div");e.id=id;for(const k in attr)e.setAttribute(k,attr[k]);$("root").appendChild(e)}
  $("exit").innerHTML=ic("x")+"Exit";if(OVERLAY)new ResizeObserver(fit).observe(r)}
 const q=i=>doc().getElementById(i);
 let lastMenu="",lastLobby="";
@@ -352,6 +366,8 @@ function render(){floatUi();if(step!="live")return page();if(!q("wrap"))build();
  else for(const p of ps){const el=tile(p);el.style.display="none";if(el.parentNode!=q("tiles"))q("tiles").appendChild(el);p.video.muted=true}
  if(started)for(const p of ps)p.el.style.display="";
  show("tip",tip&&!mini&&!menu&&!counting);const th=`<span>Your mic is muted. Don't forget to unmute!</span><div><button class="glossy" data-act="unmute">${ic("mic")}Unmute</button><button class="glossy" data-act="ok">OK</button></div>`;if(!q("tip").firstChild)q("tip").innerHTML=th;
+ const tied=!detached&&mini&&!menu,free=detached&&(started||mini)&&!menu,native=OVERLAY&&!!A.floatMic;
+ q("wrap").classList.toggle("talk",tied);show("ptt",tied||(free&&!native));placeMic();if(native)A.floatMic(free,!micOff);
  show("tiles",started&&!mini);show("lobby",lobby);show("hint",started&&!mini&&(moving||flash||!ps.length));show("up",moving&&!mini);show("down",moving&&!mini);show("pill",mini);
  q("hint").innerHTML=moving?`<span>✥ Move</span><button data-act="set">✕ Set</button>`:`<span data-act="open">${esc(flash||"Waiting for others… code "+cfg.code)}</span>`;
  q("pill").innerHTML=ic("phones")+`${live().length+1} synced · show`;
@@ -390,10 +406,39 @@ function act(a,el,e){if(a=="go"||a=="unmute"||a=="ok")floatOnce();const holder=e
  else if(a=="react"){const k=el.dataset.e;tell({t:"react",e:k});menu=false;render();for(const x of peers.values())float(x,k);return}
  else if(a=="mini"){view="mini";menu=moving=false}else if(a=="show")view="pip";
  else if(a=="pop"){menu=false;popOut();return}
+ else if(a=="detach"){setDetached(!detached);menu=false}
+ else if(a=="key"){chooseKey();return}
  else if(a=="stop"){leave();return}
  render()}
 function onClick(e){const el=e.target.closest("[data-act]");if(el&&step=="live"&&!dragged)act(el.dataset.act,el,e)}
 document.addEventListener("click",onClick);
+function onVolume(e){const el=e.target,p=peers.get(focus);if(el.id!="vol"||!p)return;p.vol=+el.value;if(p.video)p.video.volume=p.vol/100;store.set("vol:"+p.name,p.vol);el.nextElementSibling.textContent=p.vol+"%";lastMenu=menuHtml()}
+document.addEventListener("input",onVolume);
+/* hold to talk: open the mic only while the button or key is held, then put it back how it was */
+let held=null,grab=null,detached=store.get("micfree")=="1",spot=(store.get("micpos")||"").split(",").map(Number),capturing=false,binding=null;
+try{binding=JSON.parse(store.get("pttkey")||"null")}catch(e){}
+const holders=new Set;
+function talkStart(src){if(step!="live"||holders.has(src))return;holders.add(src);if(holders.size>1)return;held=micOff;A&&A.holding&&A.holding(true);const b=q("ptt");b&&b.classList.add("on");if(held)setMic(false);render()}
+function talkEnd(src){if(!holders.delete(src)||holders.size)return;const was=held;held=null;A&&A.holding&&A.holding(false);const b=q("ptt");b&&b.classList.remove("on");if(was)setMic(true);if(step=="live")render()}
+function setDetached(v){detached=v;store.set("micfree",v?"1":"0")}
+function attachMic(){grab=null;talkEnd("button");setDetached(false);if(step=="live")render()}
+function placeMic(){const b=q("ptt");b.classList.toggle("free",detached);if(!detached){b.style.left=b.style.top="";return}
+ const W=doc().documentElement.clientWidth||innerWidth,H=doc().documentElement.clientHeight||innerHeight;if(spot.length!=2||spot.some(v=>!isFinite(v)))spot=[W-80,H/2];
+ b.style.left=Math.max(0,Math.min(W-52,spot[0]))+"px";b.style.top=Math.max(0,Math.min(H-52,spot[1]))+"px"}
+/* within about 2 cm of the minimized bar */
+function nearBar(){if(view!="mini")return false;const p=q("pill").getBoundingClientRect(),r=q("ptt").getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+ return Math.hypot(Math.max(p.left-x,0,x-p.right),Math.max(p.top-y,0,y-p.bottom))<=80}
+function talkButton(){const b=doc().createElement("button");b.id="ptt";b.className="glossy";b.setAttribute("aria-label","Hold to talk");b.innerHTML=ic("mic");
+ b.onpointerdown=e=>{e.preventDefault();e.stopPropagation();try{b.setPointerCapture(e.pointerId)}catch(x){}const r=b.getBoundingClientRect();grab={x:e.clientX,y:e.clientY,dx:e.clientX-r.left,dy:e.clientY-r.top,moved:false};talkStart("button")};
+ b.onpointermove=e=>{if(!grab||!detached)return;if(!grab.moved){if(Math.hypot(e.clientX-grab.x,e.clientY-grab.y)<10)return;grab.moved=true;talkEnd("button")}
+  spot=[e.clientX-grab.dx,e.clientY-grab.dy];placeMic();if(nearBar())attachMic()};
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{if(grab&&grab.moved)store.set("micpos",spot.join(","));grab=null;talkEnd("button")};
+ b.oncontextmenu=e=>e.preventDefault();return b}
+/* Windows app: a push-to-talk key that works while another program is in front */
+if(window.desk&&window.desk.onTalk){window.desk.onTalk(down=>down?talkStart("key"):talkEnd("key"));if(binding)window.desk.bind(binding)}
+async function chooseKey(){if(capturing)return;capturing=true;render();const k=await window.desk.capture();capturing=false;
+ if(k){binding=k.clear?null:k;store.set("pttkey",JSON.stringify(binding));window.desk.bind(binding)}render()}
+if(!OVERLAY)addEventListener("blur",()=>{grab=null;talkEnd("button")});
 /* on a computer the windows can be dragged (the phone app does this itself) */
 let drag=null;
 if(!OVERLAY){document.addEventListener("pointerdown",e=>{dragged=false;const w=e.target.closest("#wrap");if(w&&view=="pip"&&!popped)drag={w,x:e.clientX-w.offsetLeft,y:e.clientY-w.offsetTop,from:[e.clientX,e.clientY]}});
@@ -401,7 +446,7 @@ if(!OVERLAY){document.addEventListener("pointerdown",e=>{dragged=false;const w=e
  document.addEventListener("pointerup",()=>{if(drag&&dragged){const w=drag.w;slot=[w.offsetLeft+w.offsetWidth/2>innerWidth/2?1:0,Math.max(0,Math.min(2,Math.floor((w.offsetTop+w.offsetHeight/2)/innerHeight*3)))];place()}drag=null})}
 async function popOut(){if(popped){popped.close();return}
  try{popped=await documentPictureInPicture.requestWindow({width:420,height:420})}catch(e){flash="This browser can't pop the window out.";render();return}
- const d=popped.document;d.head.appendChild(document.querySelector("style").cloneNode(true));d.body.appendChild($("root"));d.addEventListener("click",onClick);
+ const d=popped.document;d.head.appendChild(document.querySelector("style").cloneNode(true));d.body.appendChild($("root"));d.addEventListener("click",onClick);d.addEventListener("input",onVolume);
  popped.addEventListener("pagehide",()=>{const r=popped.document.getElementById("root");popped=null;document.body.appendChild(r);render()});render()}
 /* switching tabs floats it too, where the browser allows */
 if(canFloat&&navigator.mediaSession)try{navigator.mediaSession.setActionHandler("enterpictureinpicture",()=>{if(step=="live"&&!popped)popOut()})}catch(e){}
@@ -444,6 +489,6 @@ document.body.classList.toggle("wide",!OVERLAY&&innerWidth>innerHeight);
 if(window.desk){document.documentElement.classList.add("desk");let through=null;
  /* clicks on empty space go to whatever is underneath */
  const pass=v=>{if(v!==through){through=v;window.desk.through(v)}};
- addEventListener("mousemove",e=>{const t=document.elementFromPoint(e.clientX,e.clientY);pass(!drag&&(!t||t===document.body||t===document.documentElement||t.id=="root"))})}
+ addEventListener("mousemove",e=>{const t=document.elementFromPoint(e.clientX,e.clientY);pass(!drag&&!grab&&(!t||t===document.body||t===document.documentElement||t.id=="root"))})}
 if(OVERLAY){document.documentElement.classList.add("overlay");cfg=JSON.parse(A.config());document.body.classList.toggle("wide",A.wide());begin()}else{page();refresh()}
 </script></body></html>

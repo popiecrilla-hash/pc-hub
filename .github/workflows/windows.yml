@@ -24,4 +24,4 @@ jobs:
         run: |
           gh release view windows >/dev/null 2>&1 || gh release create windows --title "SideScreen for Windows" --notes ""
           gh release upload windows dist/SideScreen-Setup.exe --clobber
-          gh release edit windows --notes "Version 1.0.0: first Windows version. Floats friends' screens over everything, shares your screen, syncs with the phone app by code."
+          gh release edit windows --notes "Version 1.1.0: hold-to-talk mic on the minimized bar, Mic detach to drag it anywhere, a push-to-talk keybind, a volume slider for each friend, and a smaller see-through menu."
