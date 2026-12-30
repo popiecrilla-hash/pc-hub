@@ -10,6 +10,8 @@ header{display:flex;align-items:center;gap:14px;padding:8px 14px;background:#161
 .install{max-width:560px;margin:0 auto;padding:40px 20px;overflow:auto;flex:1}.install h2{margin:0 0 6px}.install li{margin:6px 0}
 .big{display:inline-block;background:#3f7fe8;color:#fff;border:0;border-radius:12px;padding:14px 22px;font:700 17px system-ui,sans-serif;text-decoration:none;cursor:pointer}
 .install code{background:#232838;padding:2px 6px;border-radius:6px}.skip{display:block;margin-top:28px;color:#8fb8ff;font-size:14px}
+dialog{max-width:440px;width:calc(100% - 32px);background:#161925;color:inherit;border:2px solid #f2b84b;border-radius:18px;padding:22px}
+dialog::backdrop{background:#000b}dialog h3{margin:0 0 8px}dialog li{margin:8px 0}.note{background:#4a3511;border-radius:12px;padding:12px 14px}
 iframe{flex:1;border:0;width:100%;background:#fff}
 body.open main{display:none}body.open #view{display:flex}
 </style></head><body>
@@ -27,7 +29,13 @@ let frame=null;
 const EXE="https://github.com/popiecrilla-hash/pc-hub/releases/download/windows/SideScreen-Setup.exe";
 function installPage(){const d=document.createElement("div");d.className="install";
  d.innerHTML=`<h2>SideScreen for Windows</h2><p>Floats your friends' screens over everything and syncs with the phone app using the same 6-character code.</p><a class="big" href="${EXE}">Install SideScreen</a>
- <ol><li>Open <b>SideScreen-Setup.exe</b> when it finishes downloading.</li><li>If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.</li></ol>`;
+ <p class="note">&#9888; Windows will probably warn you the first time. You'll need to click <b>More info</b>, then <b>Run anyway</b>.</p>
+ <dialog aria-labelledby="warnh"><h3 id="warnh">&#9888; Before you open it</h3><p>Windows shows a warning because SideScreen isn't signed by a registered publisher. To install it:</p>
+ <ol><li>Open <b>SideScreen-Setup.exe</b> from your downloads. If your browser holds it back, choose <b>Keep</b>.</li>
+ <li>On <b>Windows protected your PC</b>, click <b>More info</b>.</li><li>Click <b>Run anyway</b>.</li></ol>
+ <p>Only do this for a copy you got from this page.</p><form method="dialog"><button class="big">Got it</button></form></dialog>`;
+ /* the download starts, and the steps pop up over it */
+ d.querySelector("a.big").addEventListener("click",()=>d.querySelector("dialog").showModal());
  return d}
 function route(){const id=location.hash.slice(1),app=APPS[id];if(frame){frame.remove();frame=null}
 document.body.classList.toggle("open",!!app);document.title=app?app[0]+" · PC Hub":"PC Hub";if(!app)return;
