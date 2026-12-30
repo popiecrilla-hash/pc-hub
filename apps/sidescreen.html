@@ -76,6 +76,8 @@ html:not(.overlay).side #wrap{left:50%!important;width:50%}
 .alert{background:#4a3511;border-radius:14px;padding:12px 14px;margin-top:12px;font-size:15px}
 details{margin-top:18px;color:#a6acbd}
 canvas#mine{position:fixed;left:0;top:40px;z-index:0;width:2px;height:2px;opacity:.02;pointer-events:none}
+#floatbtn,#floating{position:fixed;z-index:20;left:50%;transform:translateX(-50%)}#floatbtn{top:14px;border-radius:30px;padding:12px 22px;font-weight:700;white-space:nowrap}
+#floating{top:40%;text-align:center;width:min(90%,420px);color:#a6acbd}.back{display:block;text-align:center;margin-top:8px;color:#8fb8ff;text-decoration:none}
 </style></head><body><div id="root"></div>
 <script>
 const A=window.Android,OVERLAY=!!(A&&A.isOverlay()),$=i=>document.getElementById(i);
@@ -338,7 +340,7 @@ function build(){const r=doc().createElement("div");r.id="wrap";r.innerHTML=`<di
  $("exit").innerHTML=ic("x")+"Exit";if(OVERLAY)new ResizeObserver(fit).observe(r)}
 const q=i=>doc().getElementById(i);
 let lastMenu="",lastLobby="";
-function render(){if(step!="live")return page();if(!q("wrap"))build();
+function render(){floatUi();if(step!="live")return page();if(!q("wrap"))build();
  const mini=view=="mini",lobby=!mini&&!started,show=(id,on)=>q(id).style.display=on?"":"none",ps=[...peers.values()];
  if(!focus&&ps.length)focus=ps[0].id;
  const html=doc().documentElement;html.classList.toggle("menuopen",menu);html.classList.toggle("full",view=="full"&&started);html.classList.toggle("side",view=="side"&&started);
@@ -362,7 +364,12 @@ function relayout(wide){document.body.classList.toggle("wide",wide);render()}
 function place(){const w=q("wrap"),W=innerWidth,H=innerHeight;w.style.left=(slot[0]?Math.max(0,W-w.offsetWidth-16):16)+"px";w.style.top=[16,Math.max(0,(H-w.offsetHeight)/2),Math.max(0,H-w.offsetHeight-16)][slot[1]]+"px"}
 function setMic(off){micOff=off;if(!off)tip=false;if(mic)mic.getAudioTracks().forEach(t=>t.enabled=!off);tellState()}
 const tellState=only=>tell({t:"state",paused,none:!outVideo,muted:micOff,started},only);
-function act(a,el,e){const holder=e.target.closest("[data-peer]");if(holder)focus=holder.dataset.peer;const p=peers.get(focus);
+let floated=false;const canFloat=!OVERLAY&&!!window.documentPictureInPicture;
+function floatOnce(){if(canFloat&&!floated&&!popped){floated=true;popOut()}}
+function floatUi(){if(!canFloat)return;let b=$("floatbtn"),n=$("floating");
+ if(!b){b=document.createElement("button");b.id="floatbtn";b.className="glossy";b.textContent="Float over everything";b.onclick=()=>popOut();n=document.createElement("p");n.id="floating";n.textContent="SideScreen is floating over your other windows. Keep this tab open. Close the small window to bring it back here.";document.body.append(b,n)}
+ b.style.display=step=="live"&&!popped?"":"none";n.style.display=step=="live"&&popped?"":"none"}
+function act(a,el,e){if(a=="go"||a=="unmute"||a=="ok")floatOnce();const holder=e.target.closest("[data-peer]");if(holder)focus=holder.dataset.peer;const p=peers.get(focus);
  for(const x of peers.values())if(x.video&&x.video.paused&&x.video.srcObject)play(x.video);if(audio&&audio.state=="suspended")audio.resume();
  if(a=="screen"){if(view=="full"&&p){const v=p.video,r=v.getBoundingClientRect(),vw=v.videoWidth,vh=v.videoHeight;if(!vw)return;const k=Math.min(r.width/vw,r.height/vh),x=(e.clientX-r.left-(r.width-vw*k)/2)/(vw*k),y=(e.clientY-r.top-(r.height-vh*k)/2)/(vh*k);
     if(x<0||x>1||y<0||y>1)return;tell({t:"ping",x,y},p);const d=doc().createElement("div");d.className="dot";const b=el.getBoundingClientRect();d.style.left=e.clientX-b.left+"px";d.style.top=e.clientY-b.top+"px";el.appendChild(d);setTimeout(()=>d.remove(),1600);return}
@@ -393,6 +400,8 @@ async function popOut(){if(popped){popped.close();return}
  try{popped=await documentPictureInPicture.requestWindow({width:420,height:420})}catch(e){flash="This browser can't pop the window out.";render();return}
  const d=popped.document;d.head.appendChild(document.querySelector("style").cloneNode(true));d.body.appendChild($("root"));d.addEventListener("click",onClick);
  popped.addEventListener("pagehide",()=>{const r=popped.document.getElementById("root");popped=null;document.body.appendChild(r);render()});render()}
+/* switching tabs floats it too, where the browser allows */
+if(canFloat&&navigator.mediaSession)try{navigator.mediaSession.setActionHandler("enterpictureinpicture",()=>{if(step=="live"&&!popped)popOut()})}catch(e){}
 
 /* ---------- getting started ---------- */
 const newCode=()=>{const a="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";return[...crypto.getRandomValues(new Uint8Array(6))].map(x=>a[x%32]).join("")};
@@ -403,7 +412,7 @@ function refresh(){if(A&&!OVERLAY){if(A.running())step="running";else if(step=="
 function page(){if(OVERLAY)return;const alert=note?`<div class="alert" role="alert">${esc(note)}</div>`:"",label=canShare?"Share my screen":"Watch and talk",limit=canShare?"":`<p>This device's browser can't share its screen, so you can watch and talk.</p>`;
  const screens={
   home:`<h1>SideScreen</h1><p>See each other's screens, like sitting side by side. Up to ${MAX} devices.</p><input id="name" aria-label="Your name" placeholder="Your name" maxlength="24" value="${esc(cfg.name)}">
-   <button class="main" data-go="host">Start and get a code</button><button class="glossy" data-go="join">I have a code</button>${alert}`,
+   <button class="main" data-go="host">Start and get a code</button><button class="glossy" data-go="join">I have a code</button>${alert}${A?"":`<a class="back" href="../">&#8592; PC Hub</a>`}`,
   host:`<h1>Your code</h1><div class="code">${esc(cfg.code)}</div><p>Send this to your friends. Only give it to people you trust with your screen.</p><button class="glossy" data-go="copy">${A?"Send the code":"Copy the code"}</button><button class="main" data-go="share">${label}</button><button class="glossy" data-go="home">Back</button>${limit}${alert}`,
   join:`<h1>Friend's code</h1><input id="code" aria-label="Code" placeholder="6 letters and numbers" autocapitalize="characters" autocomplete="off" maxlength="9"><button class="main" data-go="joined">${label}</button><button class="glossy" data-go="home">Back</button>${limit}${alert}`,
   running:`<h1>You're sharing</h1><div class="code">${esc(cfg.code||store.get("code"))}</div><p>The floating window shows the sync screen. Open any app or game.</p><button class="glossy" data-go="stop">Stop sharing</button>`};
